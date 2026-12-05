@@ -115,6 +115,96 @@ def tool(name: str):
 
 
 # --------------------------------------------------------------------------- reach
+CURL_USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                   "(KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36")
+
+
+def _curl_bin() -> str | None:
+    import shutil
+
+    return shutil.which("curl")
+
+
+def _fetch_one_curl(url: str, timeout: float, workdir: Path) -> dict:
+    """Reachability via a Schannel-backed curl, not Python's OpenSSL stack.
+
+    Akamai Bot Manager fingerprints the TLS ClientHello: from the same source IP,
+    httpx/urllib (OpenSSL) get 403 while .NET and curl (Schannel) get 200.
+    """
+    import subprocess
+    import tempfile
+
+    rec = {"url": url, "status": 0, "error": "", "final_url": "", "server": "",
+           "title": "", "length": 0, "headers": {}, "tls_stack": "schannel"}
+    curl = _curl_bin()
+    if not curl:
+        rec["error"] = "curl not found"
+        return rec
+    with tempfile.TemporaryDirectory(prefix="reach-", dir=str(workdir)) as tmp:
+        body_path = Path(tmp) / "body"
+        head_path = Path(tmp) / "head"
+        cmd = [
+            curl, "-sS", "-L", "--max-time", str(int(timeout)),
+            "-A", CURL_USER_AGENT, "-D", str(head_path), "-o", str(body_path),
+            "-w", "%{http_code}|%{url_effective}|%{size_download}", url,
+        ]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=timeout + 5)
+            code, _, effective, size = (proc.stdout.strip().split("|") + ["", "", ""])[:4]
+            rec["status"] = int(code or 0)
+            rec["final_url"] = effective
+            rec["length"] = int(size or 0)
+            if proc.returncode != 0 and not rec["status"]:
+                rec["error"] = (proc.stderr or "").strip()[:200]
+            if head_path.is_file():
+                for line in head_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if ":" in line and not line.startswith("HTTP/"):
+                        key, _, value = line.partition(":")
+                        key = key.strip().lower()
+                        if key in ("server", "via", "content-type", "location",
+                                   "x-akamai-request-id", "x-powered-by"):
+                            rec["headers"][key] = value.strip()
+                rec["server"] = rec["headers"].get("server", "")
+            if body_path.is_file():
+                body = body_path.read_bytes()[:200_000]
+                match = re.search(rb"<title[^>]*>(.{0,200}?)</title>", body, re.I | re.S)
+                if match:
+                    rec["title"] = match.group(1).decode("utf-8", "replace").strip()
+        except subprocess.TimeoutExpired:
+            rec["error"] = "timeout"
+        except OSError as exc:
+            rec["error"] = f"{type(exc).__name__}: {exc}"
+    return rec
+
+
+def run_reach_curl(domains: list[str], out: Path, timeout: float,
+                   concurrency: int, workdir: Path) -> list[dict]:
+    from concurrent.futures import ThreadPoolExecutor
+
+    targets = [f"https://{d}/" for d in domains]
+    with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+        results = list(pool.map(lambda u: _fetch_one_curl(u, timeout, workdir), targets))
+        retry = [f"https://www.{urlparse(r['url']).hostname}/" for r in results
+                 if r["status"] == 0 and urlparse(r["url"]).hostname
+                 and not str(urlparse(r["url"]).hostname).startswith("www.")]
+        if retry:
+            fallback = list(pool.map(lambda u: _fetch_one_curl(u, timeout, workdir), retry))
+            by_url = {r["url"]: r for r in results}
+            for item in fallback:
+                apex = item["url"].replace("https://www.", "https://", 1)
+                if item["status"] and apex in by_url:
+                    item["apex_url"] = apex
+                    by_url[apex].update(
+                        status=item["status"], final_url=item["final_url"],
+                        server=item["server"], title=item["title"], length=item["length"],
+                        headers=item["headers"], error="", resolved_via="www",
+                    )
+            results = list(by_url.values())
+    out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    return results
+
+
 async def _fetch_one(httpx_mod, sem, url: str, timeout: float) -> dict:
     async with sem:
         rec = {"url": url, "status": 0, "error": "", "final_url": "",
@@ -190,17 +280,25 @@ def cmd_reach(args) -> int:
         state["scope"] = domains
     out = paths(args.program)[0] / "reach.json"
     started = time.time()
-    results = asyncio.run(run_reach(domains, out, args.timeout, args.concurrency))
+    transport = args.transport
+    if transport == "auto":
+        transport = "curl" if _curl_bin() else "httpx"
+    if transport == "curl":
+        results = run_reach_curl(domains, out, args.timeout, args.concurrency,
+                                 paths(args.program)[0])
+    else:
+        results = asyncio.run(run_reach(domains, out, args.timeout, args.concurrency))
     live = [r for r in results if 200 <= (r["status"] or 0) < 400]
     state["reach"] = {
         "at": int(started),
+        "transport": transport,
         "domains": len(domains),
         "live": len(live),
         "dead": [r["url"] for r in results if not (200 <= (r["status"] or 0) < 400)],
         "live_hosts": sorted({urlparse(r["final_url"] or r["url"]).hostname or "" for r in live}),
     }
     save_state(state_path, state)
-    print(f"reach: {len(domains)} domains, {len(live)} live -> {out}")
+    print(f"reach ({transport}): {len(domains)} domains, {len(live)} live -> {out}")
     for r in results:
         print(f"  {r['status']:<4} {r['url']:<40} {r['server'][:28]:<28} {r['title'][:50]}")
     return 0
@@ -454,6 +552,7 @@ def main(argv: list[str] | None = None) -> int:
     apr.add_argument("--max-urls", type=int, default=300)
     apr.add_argument("--max-js", type=int, default=15)
     apr.add_argument("--timeout", type=float, default=40.0)
+    apr.add_argument("--transport", choices=["auto", "curl", "httpx"], default="auto")
     apr.add_argument("--concurrency", type=int, default=4)
     args = apr.parse_args(argv)
     return {"reach": cmd_reach, "harvest": cmd_harvest, "scan": cmd_scan,
