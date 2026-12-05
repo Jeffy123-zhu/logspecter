@@ -54,6 +54,7 @@ from logspecter.platform.policy import (
     tool_scope_reason,
 )
 from logspecter.platform.sanitizer import redact_secrets_in_text
+from logspecter.platform.tools_ext._config import tool_tempdir
 from logspecter.redact import redact_file, redact_stream
 from logspecter.rules import load_ruleset
 from logspecter.scanner import Scanner, ScanOptions
@@ -389,8 +390,31 @@ class BaseTool(ABC):
         """执行工具核心逻辑并返回结构化字典结果。"""
 
     def execute(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-        """统一包装：宿主机探测、异常/超时捕获、脱敏与 tool_executions 持久化。"""
+        """统一包装：Scope 闸门、宿主机探测、异常/超时捕获、脱敏与 tool_executions 持久化。
+
+        The engagement scope gate is enforced *here*, not only in the orchestrator
+        dispatcher: library callers, the headless runner and future plugin hosts all
+        go through ``execute``, and a guard that only exists one layer up is not a
+        guard (a direct ``tool.execute(...)`` used to reach any host on the internet).
+        """
         started = time.perf_counter()
+        scope_reason = tool_scope_reason(self.name, args, ctx)
+        if scope_reason:
+            blocked = blocked_result(self.name, scope_reason, engagement_id=ctx.engagement_id)
+            if ctx.record_execution and ctx.engagement_id:
+                ctx.db.record_tool_execution(
+                    tool_name=self.name,
+                    args=args,
+                    status="blocked_by_policy",
+                    exit_code=3,
+                    output_preview=self.redact_text(json.dumps(blocked, ensure_ascii=False)),
+                    findings_count=0,
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    source=ctx.source,
+                    conversation_id=ctx.conversation_id,
+                    engagement_id=ctx.engagement_id,
+                )
+            return blocked
         if self.binary and not self.is_installed():
             missing = ", ".join(self.missing_binaries() or [self.binary])
             duration_ms = int((time.perf_counter() - started) * 1000)
@@ -590,6 +614,12 @@ class BaseCLITool(BaseTool, ABC):
         max_output_chars: int | None = None,
     ) -> tuple[int, str, str]:
         effective_timeout = timeout if timeout is not None else self.timeout_seconds
+        # Host tools (subfinder/dnsx/httpx/nuclei/ffuf) create their own scratch
+        # dirs under TMP/TEMP.  Under a restricted Windows token that path is not
+        # writable and every stage dies with a misleading exit code, so hand them a
+        # workspace-owned temp root instead.
+        from logspecter.platform.tools_ext._config import tool_env
+
         proc = subprocess.run(
             cmd,
             cwd=str(cwd) if cwd else None,
@@ -600,6 +630,7 @@ class BaseCLITool(BaseTool, ABC):
             errors="replace",
             timeout=effective_timeout,
             shell=False,
+            env=tool_env(cwd=Path(cwd) if cwd else None),
         )
         stdout = proc.stdout or ""
         stderr = proc.stderr or ""
@@ -705,7 +736,7 @@ class BaseCLITool(BaseTool, ABC):
         cwd = self.get_cwd(args, ctx)
         timeout = self.get_timeout(args)
         if self.output_file_flag:
-            with tempfile.TemporaryDirectory(prefix=f"ls-{self.name}-") as tmp:
+            with tool_tempdir(ctx, prefix=f"{self.name}-") as tmp:
                 out_file = Path(tmp) / f"output{self.output_file_suffix}"
                 cmd = [*cmd, self.output_file_flag, str(out_file)]
                 code, stdout, stderr = self.run_subprocess(

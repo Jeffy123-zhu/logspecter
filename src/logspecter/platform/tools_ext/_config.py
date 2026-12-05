@@ -18,9 +18,11 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import itertools
 import json
 import os
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -313,3 +315,66 @@ def missing_optional_binaries(
     """è¿”å›žæœªè§£æžåˆ°çš„å¯é€‰å·¥å…·åï¼ˆç”¨äºŽç»“æžœä¸­çš„ warningsï¼Œä¸å½±å“ä¸»æµç¨‹å¯ç”¨æ€§ï¼‰ã€‚"""
     return [n for n in names if resolve_binary(n, config=config, ctx=ctx) is None]
 
+
+# ---------------------------------------------------------------------------
+# Temporary workspace for host tools
+# ---------------------------------------------------------------------------
+# ``tempfile.mkdtemp`` creates its directory with mode 0o700.  Under a restricted
+# Windows token (sandboxed CI runner, service account, AV shim) that denies the
+# token access to the directory it just created, and every ProjectDiscovery binary
+# then dies with ``FTL] Could not create runner: mkdir ... Access is denied``.
+# Toolchain scratch dirs are therefore created with an explicit ``mkdir`` (inherited
+# ACLs) inside a workspace-owned root, and child processes receive a TMPDIR/TMP/TEMP
+# that points at the same writable location.
+
+_TEMP_COUNTER = itertools.count()
+_TEMP_ROOT_NAME = ".tooltmp"
+
+
+def temp_root(ctx: Any = None, *, cwd: Path | None = None) -> Path:
+    """Writable temp root for toolchain scratch files (never the OS temp by default)."""
+    raw = os.environ.get("LOGSPECTER_TMPDIR", "").strip()
+    if raw:
+        candidate = Path(os.path.expandvars(raw)).expanduser()
+    else:
+        root = getattr(ctx, "workspace_root", None) if ctx is not None else None
+        if root is not None:
+            candidate = Path(root) / _TEMP_ROOT_NAME
+        elif cwd is not None:
+            candidate = Path(cwd) / _TEMP_ROOT_NAME
+        else:
+            candidate = _PROJECT_ROOT / _TEMP_ROOT_NAME
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        with contextlib.suppress(OSError):
+            return Path(tempfile.gettempdir())
+    return candidate
+
+
+@contextlib.contextmanager
+def tool_tempdir(ctx: Any = None, prefix: str = "ls-"):
+    """``TemporaryDirectory`` replacement that survives restricted tokens.
+
+    Falls back to stdlib behaviour only if the explicit mkdir is refused.
+    """
+    base = temp_root(ctx)
+    path = base / f"{prefix}{os.getpid()}-{next(_TEMP_COUNTER)}"
+    try:
+        path.mkdir(mode=0o777, parents=True, exist_ok=False)
+    except OSError:
+        path = Path(tempfile.mkdtemp(prefix=prefix, dir=str(base)))
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def tool_env(ctx: Any = None, *, cwd: Path | None = None) -> dict[str, str]:
+    """Environment for host-tool subprocesses, with TMP/TEMP/TMPDIR redirected."""
+    env = dict(os.environ)
+    tmp = str(temp_root(ctx, cwd=cwd))
+    env["TMPDIR"] = tmp
+    env["TMP"] = tmp
+    env["TEMP"] = tmp
+    return env

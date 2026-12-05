@@ -39,6 +39,7 @@ from logspecter.platform.tools_ext._config import (
     load_toolchain_config,
     resolve_binary,
     resolve_config_path,
+    tool_tempdir,
 )
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
@@ -685,7 +686,7 @@ class ParamProbeTool(BaseTool):
         if budget < 8:
             return {"status": "skipped", "reason": "budget_exhausted", "endpoints": []}
 
-        with tempfile.TemporaryDirectory(prefix="ls-ffuf-") as tmp:
+        with tool_tempdir(ctx, prefix="ffuf-") as tmp:
             out_file = Path(tmp) / "ffuf.json"
             cmd = [
                 ffuf_bin,
@@ -814,7 +815,7 @@ class ParamProbeTool(BaseTool):
                 if remaining < 8:
                     break
                 budget = min(float(arjun_cfg.get("timeout") or 30), remaining)
-                with tempfile.TemporaryDirectory(prefix="ls-arjun-") as tmp:
+                with tool_tempdir(ctx, prefix="arjun-") as tmp:
                     out_file = Path(tmp) / "arjun.json"
                     cmd = [
                         arjun_bin,

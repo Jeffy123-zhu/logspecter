@@ -39,6 +39,7 @@ from logspecter.platform.tools_ext._config import (
     load_toolchain_config,
     resolve_binary,
     resolve_config_path,
+    tool_tempdir,
 )
 
 _SAFE_DOMAIN_RE = re.compile(
@@ -614,7 +615,7 @@ class AssetDiscoverTool(BaseCLITool):
         if self._bin("dnsx") is None:
             return set()
         names = [f"_ls-wc-{secrets.token_hex(5)}.{domain}" for _ in range(2)]
-        with tempfile.TemporaryDirectory(prefix="ls-wc-") as tmp:
+        with tool_tempdir(ctx, prefix="wc-") as tmp:
             hosts_file = Path(tmp) / "wildcard.txt"
             out_file = Path(tmp) / "wildcard.jsonl"
             hosts_file.write_text("\n".join(names) + "\n", encoding="utf-8")
@@ -648,7 +649,7 @@ class AssetDiscoverTool(BaseCLITool):
         if budget <= 5:
             pipeline.append({"stage": "alterx", "status": "skipped", "reason": "budget_exhausted"})
             return []
-        with tempfile.TemporaryDirectory(prefix="ls-alterx-") as tmp:
+        with tool_tempdir(ctx, prefix="alterx-") as tmp:
             seeds_file = Path(tmp) / "seeds.txt"
             out_file = Path(tmp) / "permutations.txt"
             seeds_file.write_text("\n".join(seeds) + "\n", encoding="utf-8")
@@ -718,7 +719,7 @@ class AssetDiscoverTool(BaseCLITool):
                 if budget <= 5:
                     pipeline.append({"stage": "dnsx", "status": "skipped", "reason": "budget_exhausted"})
                     return candidates, []
-                with tempfile.TemporaryDirectory(prefix="ls-dnsx-") as tmp:
+                with tool_tempdir(ctx, prefix="dnsx-") as tmp:
                     hosts_file = Path(tmp) / "hosts.txt"
                     out_file = Path(tmp) / "dnsx.jsonl"
                     hosts_file.write_text("\n".join(candidates) + "\n", encoding="utf-8")
@@ -770,7 +771,7 @@ class AssetDiscoverTool(BaseCLITool):
         if budget <= 5:
             pipeline.append({"stage": "puredns", "status": "skipped", "reason": "budget_exhausted"})
             return candidates, []
-        with tempfile.TemporaryDirectory(prefix="ls-puredns-") as tmp:
+        with tool_tempdir(ctx, prefix="puredns-") as tmp:
             hosts_file = Path(tmp) / "hosts.txt"
             out_file = Path(tmp) / "resolved.txt"
             hosts_file.write_text("\n".join(candidates) + "\n", encoding="utf-8")
@@ -834,7 +835,7 @@ class AssetDiscoverTool(BaseCLITool):
             )
             return base_res
 
-        with tempfile.TemporaryDirectory(prefix="ls-httpx-") as tmp:
+        with tool_tempdir(ctx, prefix="httpx-") as tmp:
             httpx_out = Path(tmp) / "httpx.jsonl"
             httpx_cmd = self.build_httpx_command(args, ctx)
             httpx_cmd.extend(["-o", str(httpx_out)])
@@ -1028,7 +1029,7 @@ class AssetDiscoverTool(BaseCLITool):
             result["probe_next_offset"] = 0
             return result
 
-        with tempfile.TemporaryDirectory(prefix="ls-subfinder-") as tmp:
+        with tool_tempdir(ctx, prefix="subfinder-") as tmp:
             subfinder_out = Path(tmp) / "subdomains.txt"
             subfinder_cmd = self.build_command(args, ctx)
             subfinder_cmd.extend(["-o", str(subfinder_out)])
