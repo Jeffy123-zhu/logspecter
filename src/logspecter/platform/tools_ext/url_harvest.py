@@ -21,6 +21,7 @@ from typing import Any, ClassVar
 from urllib.parse import parse_qs, urldefrag, urljoin, urlparse
 
 from logspecter.platform.tools import BaseTool, ToolContext
+from logspecter.platform.tools_ext._transport import curl_request, transport_choice
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
 _SAFE_HOST_RE = re.compile(
@@ -208,6 +209,15 @@ class UrlHarvestTool(BaseTool):
                 "default": 60,
                 "description": "Hard wall-clock budget in seconds (10-60)",
             },
+            "transport": {
+                "type": "string",
+                "enum": ["auto", "httpx", "curl"],
+                "default": "auto",
+                "description": (
+                    "Fetch stack for the crawler. 'curl' uses the OS Schannel stack and gets "
+                    "past CDN edges that reject the Python/OpenSSL TLS fingerprint (403 AkamaiGHost)."
+                ),
+            },
         },
         "required": ["target"],
     }
@@ -338,6 +348,7 @@ class UrlHarvestTool(BaseTool):
         concurrency: int,
         max_urls: int,
         deadline: float,
+        transport: str = "httpx",
     ) -> tuple[list[str], int, bool]:
         visited: set[str] = set()
         collected: list[str] = []
@@ -374,6 +385,21 @@ class UrlHarvestTool(BaseTool):
                         if rem <= 0.5:
                             return target_u, depth, []
                         per_req = min(10.0, rem)
+                        if transport == "curl":
+                            got = await asyncio.to_thread(
+                                curl_request, target_u, timeout=per_req,
+                                follow_redirects=True, max_bytes=_MAX_RESPONSE_BYTES,
+                            )
+                            ctype = str((got.get("headers") or {}).get("content-type") or "").lower()
+                            if ctype and not any(
+                                t in ctype
+                                for t in ("html", "xml", "json", "javascript", "text/")
+                            ):
+                                return target_u, depth, []
+                            text = (got.get("_raw_body") or "")[:_MAX_RESPONSE_BYTES]
+                            return target_u, depth, self._extract_links_from_html(
+                                got.get("final_url") or target_u, text, domain
+                            )
                         chunks: list[bytes] = []
                         total_bytes = 0
                         try:
@@ -514,6 +540,7 @@ class UrlHarvestTool(BaseTool):
             wall_timeout = _MAX_WALL_TIMEOUT
 
         deadline = time.monotonic() + wall_timeout
+        transport = transport_choice(str(args.get("transport") or "auto"))
         gau_bin = _find_binary("gau")
         wayback_bin = _find_binary("waybackurls")
         katana_bin = _find_binary("katana")
@@ -587,7 +614,7 @@ class UrlHarvestTool(BaseTool):
             except Exception as exc:
                 warnings.append(f"katana_{type(exc).__name__}")
         elif remaining > 1.5:
-            engines_used.append("async_crawl_builtin")
+            engines_used.append("async_crawl_builtin" if transport != "curl" else "curl_crawl")
             crawled_urls, pages_crawled, crawl_timeout = asyncio.run(
                 self._async_shallow_crawl(
                     root_url,
@@ -596,6 +623,7 @@ class UrlHarvestTool(BaseTool):
                     concurrency=concurrency,
                     max_urls=max_urls,
                     deadline=deadline,
+                    transport=transport,
                 )
             )
             collected_raw.extend(crawled_urls)

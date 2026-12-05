@@ -35,6 +35,7 @@ from logspecter.platform.tools_ext._exporters import (
     har_summary,
     write_har,
 )
+from logspecter.platform.tools_ext._transport import curl_request, transport_choice
 from logspecter.platform.vault import APPROVALS, PENDING_WRITES, VAULT, handles_in, has_handle
 
 _ALLOWED_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
@@ -153,6 +154,16 @@ class HttpReplayTool(BaseTool):
             },
             "follow_redirects": {"type": "boolean", "default": False},
             "compare_baseline": {"type": "boolean", "default": True},
+            "transport": {
+                "type": "string",
+                "enum": ["auto", "httpx", "curl"],
+                "default": "auto",
+                "description": (
+                    "HTTP stack. 'curl' uses the OS Schannel stack (curl.exe) and bypasses CDN "
+                    "bot filters that fingerprint the Python/OpenSSL TLS ClientHello and answer "
+                    "403 AkamaiGHost. 'auto' honours LOGSPECTER_HTTP_TRANSPORT, else httpx."
+                ),
+            },
             "oast_tag": {
                 "type": "string",
                 "default": "",
@@ -323,7 +334,19 @@ class HttpReplayTool(BaseTool):
         wall_timeout: float = _WALL_TIMEOUT_DEFAULT,
         max_response_bytes: int = _MAX_RESPONSE_BYTES,
         capture_raw: bool = False,
+        transport: str = "httpx",
     ) -> list[dict[str, Any]]:
+        if transport == "curl":
+            return await self._execute_batch_curl(
+                specs,
+                concurrency=concurrency,
+                timeout=timeout,
+                follow_redirects=follow_redirects,
+                detected_js_pages=detected_js_pages,
+                wall_timeout=wall_timeout,
+                max_response_bytes=max_response_bytes,
+                capture_raw=capture_raw,
+            )
         httpx_mod = load_httpx()
         sem = asyncio.Semaphore(concurrency)
 
@@ -429,6 +452,55 @@ class HttpReplayTool(BaseTool):
 
         async with self._build_client(timeout=timeout, follow_redirects=follow_redirects) as client:
             return list(await asyncio.gather(*(_send_one(client, spec) for spec in specs)))
+
+    async def _execute_batch_curl(
+        self,
+        specs: list[dict[str, Any]],
+        *,
+        concurrency: int,
+        timeout: float,
+        follow_redirects: bool,
+        detected_js_pages: list[dict[str, Any]] | None,
+        wall_timeout: float,
+        max_response_bytes: int,
+        capture_raw: bool,
+    ) -> list[dict[str, Any]]:
+        """Same contract as ``_execute_batch`` but every request goes through curl.
+
+        Used when the target sits behind an edge that rejects the Python TLS
+        fingerprint (see ``_transport``); one subprocess per request, bounded by the
+        semaphore and by curl's own ``--max-time``.
+        """
+        sem = asyncio.Semaphore(max(1, concurrency))
+
+        async def _send(spec: dict[str, Any]) -> dict[str, Any]:
+            async with sem:
+                item = await asyncio.to_thread(
+                    curl_request,
+                    spec["url"],
+                    method=spec["method"],
+                    headers=spec.get("headers") or {},
+                    body=spec.get("body") or None,
+                    timeout=min(timeout, wall_timeout),
+                    follow_redirects=follow_redirects,
+                    max_bytes=max_response_bytes,
+                    redact=self.redact_text,
+                )
+            item["label"] = spec["label"]
+            item.setdefault("url", spec["url"])
+            if spec.get("_write_probe"):
+                item["write_probe"] = True
+            if detected_js_pages is not None and item.get("_raw_body"):
+                ext = self._extract_external_js_urls(item.get("final_url") or item["url"],
+                                                     item["_raw_body"])
+                if ext:
+                    detected_js_pages.append({"url": self.redact_text(item["url"]), "scripts": ext})
+            if not capture_raw:
+                item.pop("_raw_body", None)
+                item.pop("_raw_headers", None)
+            return item
+
+        return list(await asyncio.gather(*(_send(spec) for spec in specs)))
 
     @staticmethod
     def _json_key_paths(value: Any, prefix: str = "") -> set[str]:
@@ -1248,6 +1320,7 @@ class HttpReplayTool(BaseTool):
             wall_timeout = _WALL_TIMEOUT_DEFAULT
         follow_redirects = bool(args.get("follow_redirects", False))
         compare_baseline = bool(args.get("compare_baseline", True))
+        transport = transport_choice(str(args.get("transport") or "auto"))
         export_format = str(args.get("export_format") or "none").strip().lower()
         oast_tag = str(args.get("oast_tag") or "").strip()
         oast_info: dict[str, Any] = {}
@@ -1284,6 +1357,7 @@ class HttpReplayTool(BaseTool):
                 detected_js_pages=detected_js_pages,
                 wall_timeout=wall_timeout,
                 capture_raw=bool(capture_specs),
+                transport=transport,
             )
         )
         parked_events: list[dict[str, Any]] = []
