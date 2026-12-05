@@ -1,0 +1,10 @@
+{
+  "program": "custom",
+  "auth_mode": "authenticated_allowed",
+  "exclude_hosts": [],
+  "oos_endpoints": [],
+  "oos_categories": [],
+  "internal_sso_markers": [],
+  "max_consecutive_401_per_host": 4,
+  "whitebox_require_live_host_mapping": false
+}

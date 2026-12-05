@@ -1,0 +1,82 @@
+{
+  "$comment": [
+    "LogSpecter tools_ext 工具链统一配置。",
+    "优先级（低 → 高）：内置默认值 < 本文件 < <workspace>/toolchain.config.json < LOGSPECTER_TOOLCHAIN_CONFIG 指向的文件；单字段可用 LOGSPECTER_* 环境变量覆盖。",
+    "相对路径按 LogSpecter 项目根目录解析；bin_dir 默认为项目内 tools/bin。"
+  ],
+  "bin_dir": "tools/bin",
+  "extra_bin_dirs": [],
+  "subfinder": {
+    "provider_config": "",
+    "all_sources": false,
+    "rate_limit": 20,
+    "timeout": 90
+  },
+  "alterx": {
+    "patterns": "",
+    "limit": 5000,
+    "timeout": 45
+  },
+  "dnsx": {
+    "resolvers": "",
+    "rate_limit": 250,
+    "wildcard_filter": true,
+    "threads": 50,
+    "timeout": 90
+  },
+  "puredns": {
+    "massdns_path": "",
+    "resolvers": "",
+    "rate_limit": 150,
+    "timeout": 120
+  },
+  "httpx": {
+    "rate_limit": 150,
+    "threads": 30,
+    "timeout": 120
+  },
+  "interactsh": {
+    "server": "",
+    "token": "",
+    "session_ttl": 900,
+    "poll_wait": 5.0,
+    "max_sessions": 4,
+    "client_timeout": 20
+  },
+  "ffuf": {
+    "wordlist": "",
+    "rate": 50,
+    "threads": 10,
+    "request_timeout": 8,
+    "timeout": 45
+  },
+  "arjun": {
+    "wordlist": "",
+    "threads": 8,
+    "request_timeout": 10,
+    "rate_limit": 10,
+    "timeout": 30
+  },
+  "param_probe": {
+    "wordlist": "",
+    "deep_scan_default": false,
+    "max_external_paths": 2000,
+    "max_arjun_endpoints": 5,
+    "max_rps": 15.0,
+    "max_concurrency": 6,
+    "wall_timeout": 45.0,
+    "adaptive_throttle": true
+  },
+  "auth_matrix": {
+    "max_rps": 8.0,
+    "max_concurrency": 3
+  },
+  "nuclei": {
+    "custom_templates_dir": ""
+  },
+  "asset_discover": {
+    "deep_mode_default": false,
+    "resolver_tool": "auto",
+    "max_permutations": 2000
+  }
+}

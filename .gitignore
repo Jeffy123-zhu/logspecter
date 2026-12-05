@@ -24,3 +24,25 @@ scratch/
 !examples/*.jsonl
 out_rules/
 docs/rule-catalog/
+
+# 本地 LLM 主备路由网关配置与模型/运行时文件
+gateway_config.json
+tools/llama-cpp/
+models/
+
+# tools_ext 本地工具链二进制（由 docs/toolchain.md 中的安装步骤生成，不入库）
+tools/bin/
+
+# 本地运行产物与状态（扫描任务库、工具链临时目录、案例工作区、回归输出）
+artifacts/
+helmd-cases/
+extracted_sources/
+.tooltmp/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+pytest_*.txt
+run_*.txt
+flaky_run_*.txt
+collect.txt

@@ -1,0 +1,27 @@
+{
+  "program": "nasa_vdp",
+  "auth_mode": "unauthenticated_only",
+  "exclude_hosts": [
+    "*.luna.nasa.gov",
+    "*.appdat.jsc.nasa.gov",
+    "*.earthdatacloud.nasa.gov"
+  ],
+  "oos_endpoints": [
+    "/xmlrpc.php",
+    "/wp-json/wp/v2/users"
+  ],
+  "oos_categories": [
+    "dos",
+    "rate_limit",
+    "missing_security_headers",
+    "version_disclosure_only",
+    "directory_listing"
+  ],
+  "internal_sso_markers": [
+    "kc_idp_hint=nasa-entra",
+    "auth.launchpad.nasa.gov",
+    "login.microsoftonline.com"
+  ],
+  "max_consecutive_401_per_host": 4,
+  "whitebox_require_live_host_mapping": true
+}
