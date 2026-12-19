@@ -85,7 +85,14 @@ Flat-memory scaling on large synthetic CloudTrail + application logs (`logspecte
 Requires Python 3.10+. Core runtime dependencies: `typer`, `rich`, `PyYAML`, `orjson`.
 
 ```bash
+# Zero-install run via uvx
+uvx logspecter scan /var/log/app.log
+
+# Or install via pip / pipx
 pip install logspecter
+
+# Or run via Docker (multi-arch GHCR)
+docker run --rm -v "$PWD:/logs:ro" ghcr.io/jeffy123-zhu/logspecter scan /logs
 ```
 
 ```bash
@@ -174,6 +181,8 @@ Run LogSpecter as a zero-dependency, offline **stdio MCP server** (`logspecter m
 ```
 
 Exposed MCP tools: `scan_text`, `redact_text`, `scan_path`, `query_specterql`, `blast_radius`.
+
+**Agent Skill (`SKILL.md`)**: Ready-to-use cross-agent skill included at [`skills/logspecter/SKILL.md`](skills/logspecter/SKILL.md) for Claude Code, Antigravity, Codex, and Cursor. MCP registry manifests (`glama.json` and `smithery.yaml`) are bundled in the repo root.
 
 ---
 
