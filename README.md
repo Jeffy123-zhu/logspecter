@@ -15,7 +15,7 @@ Not *"a suspicious string on line 800"* — the actual identity, the actual API 
   <a href="https://bestpractices.coreinfrastructure.org/projects/14441"><img src="https://bestpractices.coreinfrastructure.org/projects/14441/badge" alt="OpenSSF Best Practices"></a>
   <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/v/logspecter.svg?style=flat-square&color=0284C7" alt="PyPI version"></a>
   <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/pyversions/logspecter.svg?style=flat-square" alt="Python Version"></a>
-  <a href="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml"><img src="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg" alt="CI Status"></a>
+  <a href="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml"><img src="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Status"></a>
   <a href="https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Jeffy123-zhu/logspecter.svg?style=flat-square&color=059669" alt="License"></a>
   <a href="https://github.com/Jeffy123-zhu/logspecter/stargazers"><img src="https://img.shields.io/github/stars/Jeffy123-zhu/logspecter?style=flat-square" alt="GitHub stars"></a>
   <a href="https://pepy.tech/project/logspecter"><img src="https://img.shields.io/pepy/dt/logspecter?style=flat-square&color=4F46E5" alt="PyPI Downloads"></a>
