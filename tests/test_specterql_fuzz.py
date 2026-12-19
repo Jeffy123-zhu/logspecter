@@ -13,6 +13,16 @@ import random
 import string
 import time
 
+import pytest
+
+try:
+    from hypothesis import given, settings
+    from hypothesis import strategies as st
+
+    _HAS_HYPOTHESIS = True
+except ImportError:  # pragma: no cover - fallback-json-backend runs without dev extras
+    _HAS_HYPOTHESIS = False
+
 from logspecter.specterql import (
     Query,
     SpecterQLSyntaxError,
@@ -261,3 +271,21 @@ def test_fuzz_ast_roundtrip_idempotency() -> None:
         assert reparsed == original, (
             f"往返不一致:\nrendered={rendered}\norig={original}\nreparsed={reparsed}"
         )
+
+
+if _HAS_HYPOTHESIS:
+
+    @settings(max_examples=120, deadline=500)
+    @given(st.text(max_size=240))
+    def test_hypothesis_fuzz_specterql_parser_never_crashes(raw: str) -> None:
+        """Property-based fuzzing via Hypothesis: arbitrary Unicode never crashes the parser."""
+        try:
+            ast = parse(raw)
+            assert isinstance(ast, Query)
+        except SpecterQLSyntaxError:
+            pass
+else:
+
+    @pytest.mark.skip(reason="hypothesis not installed in minimal fallback environment")
+    def test_hypothesis_fuzz_specterql_parser_never_crashes() -> None:  # pragma: no cover
+        pass
