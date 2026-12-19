@@ -60,7 +60,9 @@ _REMOTE_WALL_TIMEOUT_MAX = 25.0
 _REMOTE_MAX_BYTES = 1_572_864
 _SOURCE_MAP_MAX_BYTES = 20 * 1024 * 1024
 _REMOTE_CHUNK_SIZE = 16384
-_SCRIPT_TAG_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL)
+_SCRIPT_TAG_RE = re.compile(
+    r"<script\b([^>]*)>(.*?)</script[\t\n\f\r ]*>", re.IGNORECASE | re.DOTALL
+)
 _SRC_ATTR_RE = re.compile(r"""\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))""", re.IGNORECASE)
 _TYPE_ATTR_RE = re.compile(r"""\btype\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))""", re.IGNORECASE)
 _SOURCEMAP_URL_RE = re.compile(r"(?://|/\*)[ \t]*[#@][ \t]*sourceMappingURL=([^\s*]+)")

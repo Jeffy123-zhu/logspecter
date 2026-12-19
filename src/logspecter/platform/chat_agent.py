@@ -1168,7 +1168,13 @@ class ChatAgent:
 
         if urls:
             url = urls[0]
-            if "github.com" in url or url.endswith(".git"):
+            parsed_url = urlparse(url)
+            host = (parsed_url.hostname or "").lower()
+            if (
+                host == "github.com"
+                or host.endswith(".github.com")
+                or parsed_url.path.endswith(".git")
+            ):
                 yield {
                     "type": "tool_start",
                     "call_id": "local_git_clone",

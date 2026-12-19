@@ -185,7 +185,7 @@ def _extract_gcp(record: Mapping[str, Any]) -> dict[str, str]:
 
 def _is_k8s_audit(record: Mapping[str, Any]) -> bool:
     api = _text(record.get("apiVersion")) or ""
-    if api.startswith("audit.k8s.io"):
+    if api.split("/", 1)[0] == "audit.k8s.io":
         return True
     return record.get("kind") == "Event" and "verb" in record and "user" in record
 
