@@ -84,9 +84,14 @@ def ensure_playwright_temp() -> str:
             "指向一个可写路径（例如仓库内的 artifacts/pw-tmp）"
         )
 
+    private_dir = os.path.join(chosen, "logspecter-pw")
+    with contextlib.suppress(OSError):
+        os.makedirs(private_dir, mode=0o700, exist_ok=True)
+        chosen = private_dir
+
     os.environ["TEMP"] = chosen
     os.environ["TMP"] = chosen
-    tempfile.tempdir = chosen
+    tempfile.tempdir = chosen  # NOSONAR: private per-tool Playwright temp dir (mode 0700)
     _PW_TEMP_CACHE = chosen
     return chosen
 

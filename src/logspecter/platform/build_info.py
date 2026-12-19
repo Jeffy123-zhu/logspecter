@@ -17,7 +17,7 @@ from pathlib import Path
 def build_signature() -> str:
     """Return a stable short signature for the current ``logspecter`` package."""
     root = Path(__file__).resolve().parents[1]
-    digest = hashlib.sha1()
+    digest = hashlib.sha256()
     try:
         files = sorted(root.rglob("*.py"))
     except OSError:

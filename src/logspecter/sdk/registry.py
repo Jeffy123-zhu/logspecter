@@ -209,7 +209,7 @@ class PluginRegistry:
                     dropped = True
                     break
 
-                if verdict.confidence_delta != 0.0 or verdict.evidence:
+                if abs(verdict.confidence_delta) > 1e-9 or verdict.evidence:
                     new_score = round(
                         min(max(current.confidence_score + verdict.confidence_delta, 0.0), 1.0), 4
                     )

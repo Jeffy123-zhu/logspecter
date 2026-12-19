@@ -353,7 +353,8 @@ class Orchestrator:
                     remediation=decision.remediation,
                     triage_engine=decision.engine,
                 )
-                assert updated is not None
+                if updated is None:
+                    raise RuntimeError(f"finding {row['id']} missing after update")
                 await self.bus.publish(
                     engagement_id,
                     "finding_triaged",

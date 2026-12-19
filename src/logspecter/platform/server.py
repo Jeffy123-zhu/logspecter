@@ -1836,7 +1836,8 @@ def create_app(
             "program",
             meta["id"],
             max_age=60 * 60 * 24 * 365,
-            httponly=False,
+            httponly=True,
+            secure=True,
             samesite="strict",
         )
         return resp
