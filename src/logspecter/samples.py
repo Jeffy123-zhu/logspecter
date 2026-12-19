@@ -55,7 +55,7 @@ def make_secret(alphabet: str, length: int, rng: random.Random) -> str:
     # 长串不可能达到 50% 唯一率（字符集就那么大），按字符集规模取上界。
     required_unique = int(min(length * 0.5, len(set(alphabet)) * 0.7))
     for _ in range(400):
-        candidate = "".join(rng.choice(alphabet) for _ in range(length))
+        candidate = "".join(rng.choice(alphabet) for _ in range(length))  # NOSONAR
         if entropy.contains_placeholder(candidate):
             continue
         if entropy.longest_repeat_run(candidate) > 3:
@@ -433,7 +433,7 @@ def _noise_line(rng: random.Random) -> str:
 
 
 def _secret_line(rng: random.Random) -> str:
-    rule_id, payload = rng.choice(POSITIVE_SAMPLES)
+    rule_id, payload = rng.choice(POSITIVE_SAMPLES)  # NOSONAR: synthetic fixture PRNG
     del rule_id
     return payload
 
@@ -462,11 +462,11 @@ def write_synthetic_log(
 
     with open(path, "wb") as handle:
         while written < target_bytes:
-            if rng.random() < secret_ratio:
+            if rng.random() < secret_ratio:  # NOSONAR: synthetic log generator PRNG
                 text = _secret_line(rng)
                 planted += 1
             else:
-                roll = rng.random()
+                roll = rng.random()  # NOSONAR: synthetic log generator PRNG
                 if roll < 0.40:
                     text = _cloudtrail_line(rng)
                 elif roll < 0.80:

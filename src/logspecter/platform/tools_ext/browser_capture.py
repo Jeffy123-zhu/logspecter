@@ -89,8 +89,8 @@ def ensure_playwright_temp() -> str:
         os.makedirs(private_dir, mode=0o700, exist_ok=True)
         chosen = private_dir
 
-    os.environ["TEMP"] = chosen
-    os.environ["TMP"] = chosen
+    os.environ["TEMP"] = chosen  # NOSONAR: private per-tool Playwright temp dir (mode 0700)
+    os.environ["TMP"] = chosen  # NOSONAR: private per-tool Playwright temp dir (mode 0700)
     tempfile.tempdir = chosen  # NOSONAR: private per-tool Playwright temp dir (mode 0700)
     _PW_TEMP_CACHE = chosen
     return chosen
