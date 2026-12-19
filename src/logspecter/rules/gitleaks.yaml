@@ -1,0 +1,3379 @@
+# Generated from gitleaks (github.com/gitleaks/gitleaks, MIT License).
+# Upstream rule ids are preserved; regenerate with scripts/import_gitleaks.py.
+version: 1
+pack: gitleaks
+
+rules:
+  - id: '1password-secret-key'
+    name: 'Uncovered a possible 1Password secret key, potentially compromising access to secrets in vaults.'
+    description: 'Uncovered a possible 1Password secret key, potentially compromising access to secrets in vaults.'
+    severity: high
+    confidence: medium
+    pattern: '\bA3-[A-Z0-9]{6}-(?:(?:[A-Z0-9]{11})|(?:[A-Z0-9]{6}-[A-Z0-9]{5}))-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.8
+      min_length: 0
+    keywords: ['a3-']
+    require_keyword: true
+    tags: [gitleaks, 1password]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: '1password-service-account-token'
+    name: 'Uncovered a possible 1Password service account token, potentially compromising access to secrets in vaults.'
+    description: 'Uncovered a possible 1Password service account token, potentially compromising access to secrets in vaults.'
+    severity: high
+    confidence: medium
+    pattern: 'ops_eyJ[a-zA-Z0-9+/]{250,}={0,3}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['ops_']
+    require_keyword: true
+    tags: [gitleaks, 1password]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'adafruit-api-key'
+    name: 'Identified a potential Adafruit API Key, which could lead to unauthorized access to Adafruit services and sensitive data'
+    description: 'Identified a potential Adafruit API Key, which could lead to unauthorized access to Adafruit services and sensitive data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:adafruit)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9_-]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['adafruit']
+    require_keyword: true
+    tags: [gitleaks, adafruit]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'adobe-client-id'
+    name: 'Detected a pattern that resembles an Adobe OAuth Web Client ID, posing a risk of compromised Adobe integrations and data'
+    description: 'Detected a pattern that resembles an Adobe OAuth Web Client ID, posing a risk of compromised Adobe integrations and data breaches.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:adobe)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['adobe']
+    require_keyword: true
+    tags: [gitleaks, adobe]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'adobe-client-secret'
+    name: 'Discovered a potential Adobe Client Secret, which, if exposed, could allow unauthorized Adobe service access and data ma'
+    description: 'Discovered a potential Adobe Client Secret, which, if exposed, could allow unauthorized Adobe service access and data manipulation.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(p8e-[a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['p8e-']
+    require_keyword: true
+    tags: [gitleaks, adobe]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'age-secret-key'
+    name: 'Discovered a potential Age encryption tool secret key, risking data decryption and unauthorized access to sensitive info'
+    description: 'Discovered a potential Age encryption tool secret key, risking data decryption and unauthorized access to sensitive information.'
+    severity: high
+    confidence: medium
+    pattern: 'AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['age-secret-key-1']
+    require_keyword: true
+    tags: [gitleaks, age]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'airtable-api-key'
+    name: 'Uncovered a possible Airtable API Key, potentially compromising database access and leading to data leakage or alteratio'
+    description: 'Uncovered a possible Airtable API Key, potentially compromising database access and leading to data leakage or alteration.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:airtable)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{17})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['airtable']
+    require_keyword: true
+    tags: [gitleaks, airtable]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'airtable-personnal-access-token'
+    name: 'Uncovered a possible Airtable Personal AccessToken, potentially compromising database access and leading to data leakage'
+    description: 'Uncovered a possible Airtable Personal AccessToken, potentially compromising database access and leading to data leakage or alteration.'
+    severity: high
+    confidence: medium
+    pattern: '\b(pat[a-zA-Z0-9]{14}\.[a-f0-9]{64})\b'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['airtable']
+    require_keyword: true
+    tags: [gitleaks, airtable]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'algolia-api-key'
+    name: 'Identified an Algolia API Key, which could result in unauthorized search operations and data exposure on Algolia-managed'
+    description: 'Identified an Algolia API Key, which could result in unauthorized search operations and data exposure on Algolia-managed platforms.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:algolia)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['algolia']
+    require_keyword: true
+    tags: [gitleaks, algolia]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'alibaba-access-key-id'
+    name: 'Detected an Alibaba Cloud AccessKey ID, posing a risk of unauthorized cloud resource access and potential data compromis'
+    description: 'Detected an Alibaba Cloud AccessKey ID, posing a risk of unauthorized cloud resource access and potential data compromise.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)\b(LTAI[a-z0-9]{20})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['ltai']
+    require_keyword: true
+    tags: [gitleaks, alibaba]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'alibaba-secret-key'
+    name: 'Discovered a potential Alibaba Cloud Secret Key, potentially allowing unauthorized operations and data access within Ali'
+    description: 'Discovered a potential Alibaba Cloud Secret Key, potentially allowing unauthorized operations and data access within Alibaba Cloud.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:alibaba)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{30})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['alibaba']
+    require_keyword: true
+    tags: [gitleaks, alibaba]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'anthropic-admin-api-key'
+    name: 'Detected an Anthropic Admin API Key, risking unauthorized access to administrative functions and sensitive AI model conf'
+    description: 'Detected an Anthropic Admin API Key, risking unauthorized access to administrative functions and sensitive AI model configurations.'
+    severity: high
+    confidence: medium
+    pattern: '\b(sk-ant-admin01-[a-zA-Z0-9_\-]{93}AA)(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['sk-ant-admin01']
+    require_keyword: true
+    tags: [gitleaks, anthropic]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'artifactory-api-key'
+    name: 'Detected an Artifactory api key, posing a risk unauthorized access to the central repository.'
+    description: 'Detected an Artifactory api key, posing a risk unauthorized access to the central repository.'
+    severity: high
+    confidence: medium
+    pattern: '\bAKCp[A-Za-z0-9]{69}\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.5
+      min_length: 0
+    keywords: ['akcp']
+    require_keyword: true
+    tags: [gitleaks, artifactory]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'artifactory-reference-token'
+    name: 'Detected an Artifactory reference token, posing a risk of impersonation and unauthorized access to the central repositor'
+    description: 'Detected an Artifactory reference token, posing a risk of impersonation and unauthorized access to the central repository.'
+    severity: high
+    confidence: medium
+    pattern: '\bcmVmd[A-Za-z0-9]{59}\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.5
+      min_length: 0
+    keywords: ['cmvmd']
+    require_keyword: true
+    tags: [gitleaks, artifactory]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'asana-client-id'
+    name: 'Discovered a potential Asana Client ID, risking unauthorized access to Asana projects and sensitive task information.'
+    description: 'Discovered a potential Asana Client ID, risking unauthorized access to Asana projects and sensitive task information.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:asana)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9]{16})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['asana']
+    require_keyword: true
+    tags: [gitleaks, asana]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'asana-client-secret'
+    name: 'Identified an Asana Client Secret, which could lead to compromised project management integrity and unauthorized access.'
+    description: 'Identified an Asana Client Secret, which could lead to compromised project management integrity and unauthorized access.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:asana)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['asana']
+    require_keyword: true
+    tags: [gitleaks, asana]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'authress-service-client-access-key'
+    name: 'Uncovered a possible Authress Service Client Access Key, which may compromise access control services and sensitive data'
+    description: 'Uncovered a possible Authress Service Client Access Key, which may compromise access control services and sensitive data.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)\b((?:sc|ext|scauth|authress)_[a-z0-9]{5,30}\.[a-z0-9]{4,6}\.(?-i:acc)[_-][a-z0-9-]{10,32}\.[a-z0-9+/_=-]{30,120})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['sc_', 'ext_', 'scauth_', 'authress_']
+    require_keyword: true
+    tags: [gitleaks, authress]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'aws-access-token'
+    name: 'Identified a pattern that may indicate AWS credentials, risking unauthorized cloud resource access and data breaches on '
+    description: 'Identified a pattern that may indicate AWS credentials, risking unauthorized cloud resource access and data breaches on AWS platforms.'
+    severity: high
+    confidence: medium
+    pattern: '\b((?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['a3t', 'akia', 'asia', 'abia', 'acca']
+    require_keyword: true
+    tags: [gitleaks, aws]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'aws-amazon-bedrock-api-key-long-lived'
+    name: 'Identified a pattern that may indicate long-lived Amazon Bedrock API keys, risking unauthorized Amazon Bedrock usage'
+    description: 'Identified a pattern that may indicate long-lived Amazon Bedrock API keys, risking unauthorized Amazon Bedrock usage'
+    severity: high
+    confidence: medium
+    pattern: '\b(ABSK[A-Za-z0-9+/]{109,269}={0,2})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['absk']
+    require_keyword: true
+    tags: [gitleaks, aws]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'aws-amazon-bedrock-api-key-short-lived'
+    name: 'Identified a pattern that may indicate short-lived Amazon Bedrock API keys, risking unauthorized Amazon Bedrock usage'
+    description: 'Identified a pattern that may indicate short-lived Amazon Bedrock API keys, risking unauthorized Amazon Bedrock usage'
+    severity: high
+    confidence: medium
+    pattern: 'bedrock-api-key-YmVkcm9jay5hbWF6b25hd3MuY29t'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['bedrock-api-key-']
+    require_keyword: true
+    tags: [gitleaks, aws]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'beamer-api-token'
+    name: 'Detected a Beamer API token, potentially compromising content management and exposing sensitive notifications and update'
+    description: 'Detected a Beamer API token, potentially compromising content management and exposing sensitive notifications and updates.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:beamer)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(b_[a-z0-9=_\-]{44})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['beamer']
+    require_keyword: true
+    tags: [gitleaks, beamer]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'bitbucket-client-id'
+    name: 'Discovered a potential Bitbucket Client ID, risking unauthorized repository access and potential codebase exposure.'
+    description: 'Discovered a potential Bitbucket Client ID, risking unauthorized repository access and potential codebase exposure.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:bitbucket)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['bitbucket']
+    require_keyword: true
+    tags: [gitleaks, bitbucket]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'bitbucket-client-secret'
+    name: 'Discovered a potential Bitbucket Client Secret, posing a risk of compromised code repositories and unauthorized access.'
+    description: 'Discovered a potential Bitbucket Client Secret, posing a risk of compromised code repositories and unauthorized access.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:bitbucket)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9=_\-]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['bitbucket']
+    require_keyword: true
+    tags: [gitleaks, bitbucket]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'bittrex-access-key'
+    name: 'Identified a Bittrex Access Key, which could lead to unauthorized access to cryptocurrency trading accounts and financia'
+    description: 'Identified a Bittrex Access Key, which could lead to unauthorized access to cryptocurrency trading accounts and financial loss.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:bittrex)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['bittrex']
+    require_keyword: true
+    tags: [gitleaks, bittrex]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'bittrex-secret-key'
+    name: 'Detected a Bittrex Secret Key, potentially compromising cryptocurrency transactions and financial security.'
+    description: 'Detected a Bittrex Secret Key, potentially compromising cryptocurrency transactions and financial security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:bittrex)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['bittrex']
+    require_keyword: true
+    tags: [gitleaks, bittrex]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'cisco-meraki-api-key'
+    name: 'Cisco Meraki is a cloud-managed IT solution that provides networking, security, and device management through an easy-to'
+    description: 'Cisco Meraki is a cloud-managed IT solution that provides networking, security, and device management through an easy-to-use interface.'
+    severity: medium
+    confidence: medium
+    pattern: '[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:(?-i:[Mm]eraki|MERAKI))(?:[ \t\w.-]{0,20})[\s''"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9a-f]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['meraki']
+    require_keyword: true
+    tags: [gitleaks, cisco]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'clickhouse-cloud-api-secret-key'
+    name: 'Identified a pattern that may indicate clickhouse cloud API secret key, risking unauthorized clickhouse cloud api access'
+    description: 'Identified a pattern that may indicate clickhouse cloud API secret key, risking unauthorized clickhouse cloud api access and data breaches on ClickHouse Cloud platforms.'
+    severity: high
+    confidence: medium
+    pattern: '\b(4b1d[A-Za-z0-9]{38})\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['4b1d']
+    require_keyword: true
+    tags: [gitleaks, clickhouse]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'clojars-api-token'
+    name: 'Uncovered a possible Clojars API token, risking unauthorized access to Clojure libraries and potential code manipulation'
+    description: 'Uncovered a possible Clojars API token, risking unauthorized access to Clojure libraries and potential code manipulation.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)CLOJARS_[a-z0-9]{60}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['clojars_']
+    require_keyword: true
+    tags: [gitleaks, clojars]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'cloudflare-api-key'
+    name: 'Detected a Cloudflare API Key, potentially compromising cloud application deployments and operational security.'
+    description: 'Detected a Cloudflare API Key, potentially compromising cloud application deployments and operational security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:cloudflare)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9_-]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['cloudflare']
+    require_keyword: true
+    tags: [gitleaks, cloudflare]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'cloudflare-global-api-key'
+    name: 'Detected a Cloudflare Global API Key, potentially compromising cloud application deployments and operational security.'
+    description: 'Detected a Cloudflare Global API Key, potentially compromising cloud application deployments and operational security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:cloudflare)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{37})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['cloudflare']
+    require_keyword: true
+    tags: [gitleaks, cloudflare]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'cloudflare-origin-ca-key'
+    name: 'Detected a Cloudflare Origin CA Key, potentially compromising cloud application deployments and operational security.'
+    description: 'Detected a Cloudflare Origin CA Key, potentially compromising cloud application deployments and operational security.'
+    severity: medium
+    confidence: medium
+    pattern: '\b(v1\.0-[a-f0-9]{24}-[a-f0-9]{146})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['cloudflare', 'v1.0-']
+    require_keyword: true
+    tags: [gitleaks, cloudflare]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'codecov-access-token'
+    name: 'Found a pattern resembling a Codecov Access Token, posing a risk of unauthorized access to code coverage reports and sen'
+    description: 'Found a pattern resembling a Codecov Access Token, posing a risk of unauthorized access to code coverage reports and sensitive data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:codecov)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['codecov']
+    require_keyword: true
+    tags: [gitleaks, codecov]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'cohere-api-token'
+    name: 'Identified a Cohere Token, posing a risk of unauthorized access to AI services and data manipulation.'
+    description: 'Identified a Cohere Token, posing a risk of unauthorized access to AI services and data manipulation.'
+    severity: high
+    confidence: medium
+    pattern: '[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:cohere|CO_API_KEY)(?:[ \t\w.-]{0,20})[\s''"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-zA-Z0-9]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['cohere', 'co_api_key']
+    require_keyword: true
+    tags: [gitleaks, cohere]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'coinbase-access-token'
+    name: 'Detected a Coinbase Access Token, posing a risk of unauthorized access to cryptocurrency accounts and financial transact'
+    description: 'Detected a Coinbase Access Token, posing a risk of unauthorized access to cryptocurrency accounts and financial transactions.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:coinbase)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9_-]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['coinbase']
+    require_keyword: true
+    tags: [gitleaks, coinbase]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'confluent-access-token'
+    name: 'Identified a Confluent Access Token, which could compromise access to streaming data platforms and sensitive data flow.'
+    description: 'Identified a Confluent Access Token, which could compromise access to streaming data platforms and sensitive data flow.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:confluent)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{16})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['confluent']
+    require_keyword: true
+    tags: [gitleaks, confluent]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'confluent-secret-key'
+    name: 'Found a Confluent Secret Key, potentially risking unauthorized operations and data access within Confluent services.'
+    description: 'Found a Confluent Secret Key, potentially risking unauthorized operations and data access within Confluent services.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:confluent)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['confluent']
+    require_keyword: true
+    tags: [gitleaks, confluent]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'contentful-delivery-api-token'
+    name: 'Discovered a Contentful delivery API token, posing a risk to content management systems and data integrity.'
+    description: 'Discovered a Contentful delivery API token, posing a risk to content management systems and data integrity.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:contentful)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9=_\-]{43})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['contentful']
+    require_keyword: true
+    tags: [gitleaks, contentful]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'curl-auth-header'
+    name: 'Discovered a potential authorization token provided in a curl command header, which could compromise the curl accessed r'
+    description: 'Discovered a potential authorization token provided in a curl command header, which could compromise the curl accessed resource.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\bcurl\b(?:.*?|.*?(?:[\r\n]{1,2}.*?){1,5})[ \t\n\r](?:-H|--header)(?:=|[ \t]{0,5})(?:"(?:Authorization:[ \t]{0,5}(?:Basic[ \t]([a-z0-9+/]{8,}={0,3})|(?:Bearer|(?:Api-)?Token)[ \t]([\w=~@.+/-]{8,})|([\w=~@.+/-]{8,}))|(?:(?:X-(?:[a-z]+-)?)?(?:Api-?)?(?:Key|Token)):[ \t]{0,5}([\w=~@.+/-]{8,}))"|''(?:Authorization:[ \t]{0,5}(?:Basic[ \t]([a-z0-9+/]{8,}={0,3})|(?:Bearer|(?:Api-)?Token)[ \t]([\w=~@.+/-]{8,})|([\w=~@.+/-]{8,}))|(?:(?:X-(?:[a-z]+-)?)?(?:Api-?)?(?:Key|Token)):[ \t]{0,5}([\w=~@.+/-]{8,}))'')(?:\B|\s|\Z)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.75
+      min_length: 0
+    keywords: ['curl']
+    require_keyword: true
+    tags: [gitleaks, curl]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'curl-auth-user'
+    name: 'Discovered a potential basic authorization token provided in a curl command, which could compromise the curl accessed re'
+    description: 'Discovered a potential basic authorization token provided in a curl command, which could compromise the curl accessed resource.'
+    severity: high
+    confidence: medium
+    pattern: '\bcurl\b(?:.*|.*(?:[\r\n]{1,2}.*){1,5})[ \t\n\r](?:-u|--user)(?:=|[ \t]{0,5})("(:[^"]{3,}|[^:"]{3,}:|[^:"]{3,}:[^"]{3,})"|''([^:'']{3,}:[^'']{3,})''|((?:"[^"]{3,}"|''[^'']{3,}''|[\w$@.-]+):(?:"[^"]{3,}"|''[^'']{3,}''|[\w${}@.-]+)))(?:\s|\Z)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['curl']
+    require_keyword: true
+    tags: [gitleaks, curl]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'databricks-api-token'
+    name: 'Uncovered a Databricks API token, which may compromise big data analytics platforms and sensitive data processing.'
+    description: 'Uncovered a Databricks API token, which may compromise big data analytics platforms and sensitive data processing.'
+    severity: high
+    confidence: medium
+    pattern: '\b(dapi[a-f0-9]{32}(?:-\d)?)(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['dapi']
+    require_keyword: true
+    tags: [gitleaks, databricks]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'datadog-access-token'
+    name: 'Detected a Datadog Access Token, potentially risking monitoring and analytics data exposure and manipulation.'
+    description: 'Detected a Datadog Access Token, potentially risking monitoring and analytics data exposure and manipulation.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:datadog)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['datadog']
+    require_keyword: true
+    tags: [gitleaks, datadog]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'defined-networking-api-token'
+    name: 'Identified a Defined Networking API token, which could lead to unauthorized network operations and data breaches.'
+    description: 'Identified a Defined Networking API token, which could lead to unauthorized network operations and data breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:dnkey)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(dnkey-[a-z0-9=_\-]{26}-[a-z0-9=_\-]{52})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['dnkey']
+    require_keyword: true
+    tags: [gitleaks, defined]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'digitalocean-pat'
+    name: 'Discovered a DigitalOcean Personal Access Token, posing a threat to cloud infrastructure security and data privacy.'
+    description: 'Discovered a DigitalOcean Personal Access Token, posing a threat to cloud infrastructure security and data privacy.'
+    severity: high
+    confidence: medium
+    pattern: '\b(dop_v1_[a-f0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['dop_v1_']
+    require_keyword: true
+    tags: [gitleaks, digitalocean]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'digitalocean-refresh-token'
+    name: 'Uncovered a DigitalOcean OAuth Refresh Token, which could allow prolonged unauthorized access and resource manipulation.'
+    description: 'Uncovered a DigitalOcean OAuth Refresh Token, which could allow prolonged unauthorized access and resource manipulation.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(dor_v1_[a-f0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['dor_v1_']
+    require_keyword: true
+    tags: [gitleaks, digitalocean]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'discord-api-token'
+    name: 'Detected a Discord API key, potentially compromising communication channels and user data privacy on Discord.'
+    description: 'Detected a Discord API key, potentially compromising communication channels and user data privacy on Discord.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:discord)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['discord']
+    require_keyword: true
+    tags: [gitleaks, discord]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'discord-client-id'
+    name: 'Identified a Discord client ID, which may lead to unauthorized integrations and data exposure in Discord applications.'
+    description: 'Identified a Discord client ID, which may lead to unauthorized integrations and data exposure in Discord applications.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:discord)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9]{18})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['discord']
+    require_keyword: true
+    tags: [gitleaks, discord]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'discord-client-secret'
+    name: 'Discovered a potential Discord client secret, risking compromised Discord bot integrations and data leaks.'
+    description: 'Discovered a potential Discord client secret, risking compromised Discord bot integrations and data leaks.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:discord)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9=_\-]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['discord']
+    require_keyword: true
+    tags: [gitleaks, discord]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'doppler-api-token'
+    name: 'Discovered a Doppler API token, posing a risk to environment and secrets management security.'
+    description: 'Discovered a Doppler API token, posing a risk to environment and secrets management security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)dp\.pt\.[a-z0-9]{43}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['dp.pt.']
+    require_keyword: true
+    tags: [gitleaks, doppler]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'droneci-access-token'
+    name: 'Detected a Droneci Access Token, potentially compromising continuous integration and deployment workflows.'
+    description: 'Detected a Droneci Access Token, potentially compromising continuous integration and deployment workflows.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:droneci)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['droneci']
+    require_keyword: true
+    tags: [gitleaks, droneci]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'dropbox-api-token'
+    name: 'Identified a Dropbox API secret, which could lead to unauthorized file access and data breaches in Dropbox storage.'
+    description: 'Identified a Dropbox API secret, which could lead to unauthorized file access and data breaches in Dropbox storage.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:dropbox)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{15})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['dropbox']
+    require_keyword: true
+    tags: [gitleaks, dropbox]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'dropbox-long-lived-api-token'
+    name: 'Found a Dropbox long-lived API token, risking prolonged unauthorized access to cloud storage and sensitive data.'
+    description: 'Found a Dropbox long-lived API token, risking prolonged unauthorized access to cloud storage and sensitive data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:dropbox)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{11}(AAAAAAAAAA)[a-z0-9\-_=]{43})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['dropbox']
+    require_keyword: true
+    tags: [gitleaks, dropbox]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'dropbox-short-lived-api-token'
+    name: 'Discovered a Dropbox short-lived API token, posing a risk of temporary but potentially harmful data access and manipulat'
+    description: 'Discovered a Dropbox short-lived API token, posing a risk of temporary but potentially harmful data access and manipulation.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:dropbox)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(sl\.[a-z0-9\-=_]{135})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['dropbox']
+    require_keyword: true
+    tags: [gitleaks, dropbox]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'duffel-api-token'
+    name: 'Uncovered a Duffel API token, which may compromise travel platform integrations and sensitive customer data.'
+    description: 'Uncovered a Duffel API token, which may compromise travel platform integrations and sensitive customer data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)duffel_(?:test|live)_[a-z0-9_\-=]{43}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['duffel_']
+    require_keyword: true
+    tags: [gitleaks, duffel]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'dynatrace-api-token'
+    name: 'Detected a Dynatrace API token, potentially risking application performance monitoring and data exposure.'
+    description: 'Detected a Dynatrace API token, potentially risking application performance monitoring and data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)dt0c01\.[a-z0-9]{24}\.[a-z0-9]{64}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['dt0c01.']
+    require_keyword: true
+    tags: [gitleaks, dynatrace]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'easypost-api-token'
+    name: 'Identified an EasyPost API token, which could lead to unauthorized postal and shipment service access and data exposure.'
+    description: 'Identified an EasyPost API token, which could lead to unauthorized postal and shipment service access and data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\bEZAK[a-z0-9]{54}\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['ezak']
+    require_keyword: true
+    tags: [gitleaks, easypost]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'easypost-test-api-token'
+    name: 'Detected an EasyPost test API token, risking exposure of test environments and potentially sensitive shipment data.'
+    description: 'Detected an EasyPost test API token, risking exposure of test environments and potentially sensitive shipment data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\bEZTK[a-z0-9]{54}\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['eztk']
+    require_keyword: true
+    tags: [gitleaks, easypost]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'etsy-access-token'
+    name: 'Found an Etsy Access Token, potentially compromising Etsy shop management and customer data.'
+    description: 'Found an Etsy Access Token, potentially compromising Etsy shop management and customer data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:(?-i:ETSY|[Ee]tsy))(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{24})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['etsy']
+    require_keyword: true
+    tags: [gitleaks, etsy]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'facebook-access-token'
+    name: 'Discovered a Facebook Access Token, posing a risk of unauthorized access to Facebook accounts and personal data exposure'
+    description: 'Discovered a Facebook Access Token, posing a risk of unauthorized access to Facebook accounts and personal data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(\d{15,16}(\||%)[0-9a-z\-_]{27,40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['facebook']
+    require_keyword: true
+    tags: [gitleaks, facebook]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'facebook-page-access-token'
+    name: 'Discovered a Facebook Page Access Token, posing a risk of unauthorized access to Facebook accounts and personal data exp'
+    description: 'Discovered a Facebook Page Access Token, posing a risk of unauthorized access to Facebook accounts and personal data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(EAA[MC][a-z0-9]{100,})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['eaam', 'eaac']
+    require_keyword: true
+    tags: [gitleaks, facebook]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'facebook-secret'
+    name: 'Discovered a Facebook Application secret, posing a risk of unauthorized access to Facebook accounts and personal data ex'
+    description: 'Discovered a Facebook Application secret, posing a risk of unauthorized access to Facebook accounts and personal data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:facebook)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['facebook']
+    require_keyword: true
+    tags: [gitleaks, facebook]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'fastly-api-token'
+    name: 'Uncovered a Fastly API key, which may compromise CDN and edge cloud services, leading to content delivery and security i'
+    description: 'Uncovered a Fastly API key, which may compromise CDN and edge cloud services, leading to content delivery and security issues.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:fastly)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9=_\-]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['fastly']
+    require_keyword: true
+    tags: [gitleaks, fastly]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'finicity-api-token'
+    name: 'Detected a Finicity API token, potentially risking financial data access and unauthorized financial operations.'
+    description: 'Detected a Finicity API token, potentially risking financial data access and unauthorized financial operations.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:finicity)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['finicity']
+    require_keyword: true
+    tags: [gitleaks, finicity]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'finicity-client-secret'
+    name: 'Identified a Finicity Client Secret, which could lead to compromised financial service integrations and data breaches.'
+    description: 'Identified a Finicity Client Secret, which could lead to compromised financial service integrations and data breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:finicity)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{20})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['finicity']
+    require_keyword: true
+    tags: [gitleaks, finicity]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'finnhub-access-token'
+    name: 'Found a Finnhub Access Token, risking unauthorized access to financial market data and analytics.'
+    description: 'Found a Finnhub Access Token, risking unauthorized access to financial market data and analytics.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:finnhub)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{20})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['finnhub']
+    require_keyword: true
+    tags: [gitleaks, finnhub]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'flickr-access-token'
+    name: 'Discovered a Flickr Access Token, posing a risk of unauthorized photo management and potential data leakage.'
+    description: 'Discovered a Flickr Access Token, posing a risk of unauthorized photo management and potential data leakage.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:flickr)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['flickr']
+    require_keyword: true
+    tags: [gitleaks, flickr]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'flutterwave-encryption-key'
+    name: 'Uncovered a Flutterwave Encryption Key, which may compromise payment processing and sensitive financial information.'
+    description: 'Uncovered a Flutterwave Encryption Key, which may compromise payment processing and sensitive financial information.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)FLWSECK_TEST-[a-h0-9]{12}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['flwseck_test']
+    require_keyword: true
+    tags: [gitleaks, flutterwave]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'flutterwave-public-key'
+    name: 'Detected a Finicity Public Key, potentially exposing public cryptographic operations and integrations.'
+    description: 'Detected a Finicity Public Key, potentially exposing public cryptographic operations and integrations.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)FLWPUBK_TEST-[a-h0-9]{32}-X'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['flwpubk_test']
+    require_keyword: true
+    tags: [gitleaks, flutterwave]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'flutterwave-secret-key'
+    name: 'Identified a Flutterwave Secret Key, risking unauthorized financial transactions and data breaches.'
+    description: 'Identified a Flutterwave Secret Key, risking unauthorized financial transactions and data breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)FLWSECK_TEST-[a-h0-9]{32}-X'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['flwseck_test']
+    require_keyword: true
+    tags: [gitleaks, flutterwave]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'flyio-access-token'
+    name: 'Uncovered a Fly.io API key'
+    description: 'Uncovered a Fly.io API key'
+    severity: high
+    confidence: medium
+    pattern: '\b((?:fo1_[\w-]{43}|fm1[ar]_[a-zA-Z0-9+\/]{100,}={0,3}|fm2_[a-zA-Z0-9+\/]{100,}={0,3}))(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['fo1_', 'fm1', 'fm2_']
+    require_keyword: true
+    tags: [gitleaks, flyio]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'frameio-api-token'
+    name: 'Found a Frame.io API token, potentially compromising video collaboration and project management.'
+    description: 'Found a Frame.io API token, potentially compromising video collaboration and project management.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)fio-u-[a-z0-9\-_=]{64}'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['fio-u-']
+    require_keyword: true
+    tags: [gitleaks, frameio]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'freemius-secret-key'
+    name: 'Detected a Freemius secret key, potentially exposing sensitive information.'
+    description: 'Detected a Freemius secret key, potentially exposing sensitive information.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)["'']secret_key["'']\s*=>\s*["''](sk_[\S]{29})["'']'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['secret_key']
+    require_keyword: true
+    tags: [gitleaks, freemius]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'freshbooks-access-token'
+    name: 'Discovered a Freshbooks Access Token, posing a risk to accounting software access and sensitive financial data exposure.'
+    description: 'Discovered a Freshbooks Access Token, posing a risk to accounting software access and sensitive financial data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:freshbooks)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['freshbooks']
+    require_keyword: true
+    tags: [gitleaks, freshbooks]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'generic-api-key'
+    name: 'Detected a Generic API Key, potentially exposing access to various services and sensitive operations.'
+    description: 'Detected a Generic API Key, potentially exposing access to various services and sensitive operations.'
+    severity: medium
+    confidence: low
+    enabled: false
+    pattern: '(?i)[\w.-]{0,50}?(?:access|auth|(?-i:[Aa]pi|API)|credential|creds|key|passw(?:or)?d|secret|token)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([\w.=-]{10,150}|[a-z0-9][a-z0-9+/]{11,}={0,3})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.5
+      min_length: 0
+    keywords: ['access', 'api', 'auth', 'key', 'credential', 'creds', 'passwd', 'password']
+    require_keyword: true
+    tags: [gitleaks, generic]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'github-app-token'
+    name: 'Identified a GitHub App Token, which may compromise GitHub application integrations and source code security.'
+    description: 'Identified a GitHub App Token, which may compromise GitHub application integrations and source code security.'
+    severity: high
+    confidence: medium
+    pattern: '(?:ghu|ghs)_[0-9a-zA-Z]{36}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['ghu_', 'ghs_']
+    require_keyword: true
+    tags: [gitleaks, github]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'github-oauth'
+    name: 'Discovered a GitHub OAuth Access Token, posing a risk of compromised GitHub account integrations and data leaks.'
+    description: 'Discovered a GitHub OAuth Access Token, posing a risk of compromised GitHub account integrations and data leaks.'
+    severity: high
+    confidence: medium
+    pattern: 'gho_[0-9a-zA-Z]{36}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['gho_']
+    require_keyword: true
+    tags: [gitleaks, github]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'github-pat'
+    name: 'Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content ex'
+    description: 'Uncovered a GitHub Personal Access Token, potentially leading to unauthorized repository access and sensitive content exposure.'
+    severity: high
+    confidence: medium
+    pattern: 'ghp_[0-9a-zA-Z]{36}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['ghp_']
+    require_keyword: true
+    tags: [gitleaks, github]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'github-refresh-token'
+    name: 'Detected a GitHub Refresh Token, which could allow prolonged unauthorized access to GitHub services.'
+    description: 'Detected a GitHub Refresh Token, which could allow prolonged unauthorized access to GitHub services.'
+    severity: high
+    confidence: medium
+    pattern: 'ghr_[0-9a-zA-Z]{36}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['ghr_']
+    require_keyword: true
+    tags: [gitleaks, github]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-cicd-job-token'
+    name: 'Identified a GitLab CI/CD Job Token, potential access to projects and some APIs on behalf of a user while the CI job is '
+    description: 'Identified a GitLab CI/CD Job Token, potential access to projects and some APIs on behalf of a user while the CI job is running.'
+    severity: high
+    confidence: medium
+    pattern: 'glcbt-[0-9a-zA-Z]{1,5}_[0-9a-zA-Z_-]{20}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glcbt-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-deploy-token'
+    name: 'Identified a GitLab Deploy Token, risking access to repositories, packages and containers with write access.'
+    description: 'Identified a GitLab Deploy Token, risking access to repositories, packages and containers with write access.'
+    severity: high
+    confidence: medium
+    pattern: 'gldt-[0-9a-zA-Z_\-]{20}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['gldt-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-feature-flag-client-token'
+    name: 'Identified a GitLab feature flag client token, risks exposing user lists and features flags used by an application.'
+    description: 'Identified a GitLab feature flag client token, risks exposing user lists and features flags used by an application.'
+    severity: high
+    confidence: medium
+    pattern: 'glffct-[0-9a-zA-Z_\-]{20}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glffct-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-feed-token'
+    name: 'Identified a GitLab feed token, risking exposure of user data.'
+    description: 'Identified a GitLab feed token, risking exposure of user data.'
+    severity: high
+    confidence: medium
+    pattern: 'glft-[0-9a-zA-Z_\-]{20}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glft-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-incoming-mail-token'
+    name: 'Identified a GitLab incoming mail token, risking manipulation of data sent by mail.'
+    description: 'Identified a GitLab incoming mail token, risking manipulation of data sent by mail.'
+    severity: high
+    confidence: medium
+    pattern: 'glimt-[0-9a-zA-Z_\-]{25}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glimt-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-kubernetes-agent-token'
+    name: 'Identified a GitLab Kubernetes Agent token, risking access to repos and registry of projects connected via agent.'
+    description: 'Identified a GitLab Kubernetes Agent token, risking access to repos and registry of projects connected via agent.'
+    severity: high
+    confidence: medium
+    pattern: 'glagent-[0-9a-zA-Z_\-]{50}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glagent-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-oauth-app-secret'
+    name: 'Identified a GitLab OIDC Application Secret, risking access to apps using GitLab as authentication provider.'
+    description: 'Identified a GitLab OIDC Application Secret, risking access to apps using GitLab as authentication provider.'
+    severity: high
+    confidence: medium
+    pattern: 'gloas-[0-9a-zA-Z_\-]{64}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['gloas-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-pat'
+    name: 'Identified a GitLab Personal Access Token, risking unauthorized access to GitLab repositories and codebase exposure.'
+    description: 'Identified a GitLab Personal Access Token, risking unauthorized access to GitLab repositories and codebase exposure.'
+    severity: high
+    confidence: medium
+    pattern: 'glpat-[\w-]{20}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glpat-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-pat-routable'
+    name: 'Identified a GitLab Personal Access Token (routable), risking unauthorized access to GitLab repositories and codebase ex'
+    description: 'Identified a GitLab Personal Access Token (routable), risking unauthorized access to GitLab repositories and codebase exposure.'
+    severity: high
+    confidence: medium
+    pattern: '\bglpat-[0-9a-zA-Z_-]{27,300}\.[0-9a-z]{2}[0-9a-z]{7}\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['glpat-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-ptt'
+    name: 'Found a GitLab Pipeline Trigger Token, potentially compromising continuous integration workflows and project security.'
+    description: 'Found a GitLab Pipeline Trigger Token, potentially compromising continuous integration workflows and project security.'
+    severity: high
+    confidence: medium
+    pattern: 'glptt-[0-9a-f]{40}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glptt-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-rrt'
+    name: 'Discovered a GitLab Runner Registration Token, posing a risk to CI/CD pipeline integrity and unauthorized access.'
+    description: 'Discovered a GitLab Runner Registration Token, posing a risk to CI/CD pipeline integrity and unauthorized access.'
+    severity: high
+    confidence: medium
+    pattern: 'GR1348941[\w-]{20}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['gr1348941']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-runner-authentication-token'
+    name: 'Discovered a GitLab Runner Authentication Token, posing a risk to CI/CD pipeline integrity and unauthorized access.'
+    description: 'Discovered a GitLab Runner Authentication Token, posing a risk to CI/CD pipeline integrity and unauthorized access.'
+    severity: high
+    confidence: medium
+    pattern: 'glrt-[0-9a-zA-Z_\-]{20}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glrt-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-runner-authentication-token-routable'
+    name: 'Discovered a GitLab Runner Authentication Token (Routable), posing a risk to CI/CD pipeline integrity and unauthorized a'
+    description: 'Discovered a GitLab Runner Authentication Token (Routable), posing a risk to CI/CD pipeline integrity and unauthorized access.'
+    severity: high
+    confidence: medium
+    pattern: '\bglrt-t\d_[0-9a-zA-Z_\-]{27,300}\.[0-9a-z]{2}[0-9a-z]{7}\b'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['glrt-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-scim-token'
+    name: 'Discovered a GitLab SCIM Token, posing a risk to unauthorized access for a organization or instance.'
+    description: 'Discovered a GitLab SCIM Token, posing a risk to unauthorized access for a organization or instance.'
+    severity: high
+    confidence: medium
+    pattern: 'glsoat-[0-9a-zA-Z_\-]{20}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glsoat-']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitlab-session-cookie'
+    name: 'Discovered a GitLab Session Cookie, posing a risk to unauthorized access to a user account.'
+    description: 'Discovered a GitLab Session Cookie, posing a risk to unauthorized access to a user account.'
+    severity: medium
+    confidence: medium
+    pattern: '_gitlab_session=[0-9a-z]{32}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['_gitlab_session=']
+    require_keyword: true
+    tags: [gitleaks, gitlab]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gitter-access-token'
+    name: 'Uncovered a Gitter Access Token, which may lead to unauthorized access to chat and communication services.'
+    description: 'Uncovered a Gitter Access Token, which may lead to unauthorized access to chat and communication services.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:gitter)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9_-]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['gitter']
+    require_keyword: true
+    tags: [gitleaks, gitter]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'gocardless-api-token'
+    name: 'Detected a GoCardless API token, potentially risking unauthorized direct debit payment operations and financial data exp'
+    description: 'Detected a GoCardless API token, potentially risking unauthorized direct debit payment operations and financial data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:gocardless)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(live_[a-z0-9\-_=]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['live_', 'gocardless']
+    require_keyword: true
+    tags: [gitleaks, gocardless]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'grafana-api-key'
+    name: 'Identified a Grafana API key, which could compromise monitoring dashboards and sensitive data analytics.'
+    description: 'Identified a Grafana API key, which could compromise monitoring dashboards and sensitive data analytics.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(eyJrIjoi[A-Za-z0-9]{70,400}={0,3})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['eyjrijoi']
+    require_keyword: true
+    tags: [gitleaks, grafana]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'grafana-cloud-api-token'
+    name: 'Found a Grafana cloud API token, risking unauthorized access to cloud-based monitoring services and data exposure.'
+    description: 'Found a Grafana cloud API token, risking unauthorized access to cloud-based monitoring services and data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(glc_[A-Za-z0-9+/]{32,400}={0,3})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['glc_']
+    require_keyword: true
+    tags: [gitleaks, grafana]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'harness-api-key'
+    name: 'Identified a Harness Access Token (PAT or SAT), risking unauthorized access to a Harness account.'
+    description: 'Identified a Harness Access Token (PAT or SAT), risking unauthorized access to a Harness account.'
+    severity: high
+    confidence: medium
+    pattern: '(?:pat|sat)\.[a-zA-Z0-9_-]{22}\.[a-zA-Z0-9]{24}\.[a-zA-Z0-9]{20}'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['pat.', 'sat.']
+    require_keyword: true
+    tags: [gitleaks, harness]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'hashicorp-tf-api-token'
+    name: 'Uncovered a HashiCorp Terraform user/org API token, which may lead to unauthorized infrastructure management and securit'
+    description: 'Uncovered a HashiCorp Terraform user/org API token, which may lead to unauthorized infrastructure management and security breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[a-z0-9]{14}\.(?-i:atlasv1)\.[a-z0-9\-_=]{60,70}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.5
+      min_length: 0
+    keywords: ['atlasv1']
+    require_keyword: true
+    tags: [gitleaks, hashicorp]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'hashicorp-tf-password'
+    name: 'Identified a HashiCorp Terraform password field, risking unauthorized infrastructure configuration and security breaches'
+    description: 'Identified a HashiCorp Terraform password field, risking unauthorized infrastructure configuration and security breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:administrator_login_password|password)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}("[a-z0-9=_\-]{8,20}")(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['administrator_login_password', 'password']
+    require_keyword: true
+    tags: [gitleaks, hashicorp]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'heroku-api-key'
+    name: 'Detected a Heroku API Key, potentially compromising cloud application deployments and operational security.'
+    description: 'Detected a Heroku API Key, potentially compromising cloud application deployments and operational security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:heroku)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['heroku']
+    require_keyword: true
+    tags: [gitleaks, heroku]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'heroku-api-key-v2'
+    name: 'Detected a Heroku API Key, potentially compromising cloud application deployments and operational security.'
+    description: 'Detected a Heroku API Key, potentially compromising cloud application deployments and operational security.'
+    severity: high
+    confidence: medium
+    pattern: '\b((HRKU-AA[0-9a-zA-Z_-]{58}))(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['hrku-aa']
+    require_keyword: true
+    tags: [gitleaks, heroku]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'hubspot-api-key'
+    name: 'Found a HubSpot API Token, posing a risk to CRM data integrity and unauthorized marketing operations.'
+    description: 'Found a HubSpot API Token, posing a risk to CRM data integrity and unauthorized marketing operations.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:hubspot)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['hubspot']
+    require_keyword: true
+    tags: [gitleaks, hubspot]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'huggingface-organization-api-token'
+    name: 'Uncovered a Hugging Face Organization API token, potentially compromising AI organization accounts and associated data.'
+    description: 'Uncovered a Hugging Face Organization API token, potentially compromising AI organization accounts and associated data.'
+    severity: high
+    confidence: medium
+    pattern: '\b(api_org_(?i:[a-z]{34}))(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['api_org_']
+    require_keyword: true
+    tags: [gitleaks, huggingface]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'infracost-api-token'
+    name: 'Detected an Infracost API Token, risking unauthorized access to cloud cost estimation tools and financial data.'
+    description: 'Detected an Infracost API Token, risking unauthorized access to cloud cost estimation tools and financial data.'
+    severity: high
+    confidence: medium
+    pattern: '\b(ico-[a-zA-Z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['ico-']
+    require_keyword: true
+    tags: [gitleaks, infracost]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'intercom-api-key'
+    name: 'Identified an Intercom API Token, which could compromise customer communication channels and data privacy.'
+    description: 'Identified an Intercom API Token, which could compromise customer communication channels and data privacy.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:intercom)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9=_\-]{60})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['intercom']
+    require_keyword: true
+    tags: [gitleaks, intercom]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'intra42-client-secret'
+    name: 'Found a Intra42 client secret, which could lead to unauthorized access to the 42School API and sensitive data.'
+    description: 'Found a Intra42 client secret, which could lead to unauthorized access to the 42School API and sensitive data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(s-s4t2(?:ud|af)-[abcdef0123456789]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['intra', 's-s4t2ud-', 's-s4t2af-']
+    require_keyword: true
+    tags: [gitleaks, intra42]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'jfrog-api-key'
+    name: 'Found a JFrog API Key, posing a risk of unauthorized access to software artifact repositories and build pipelines.'
+    description: 'Found a JFrog API Key, posing a risk of unauthorized access to software artifact repositories and build pipelines.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:jfrog|artifactory|bintray|xray)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{73})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['jfrog', 'artifactory', 'bintray', 'xray']
+    require_keyword: true
+    tags: [gitleaks, jfrog]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'jfrog-identity-token'
+    name: 'Discovered a JFrog Identity Token, potentially compromising access to JFrog services and sensitive software artifacts.'
+    description: 'Discovered a JFrog Identity Token, potentially compromising access to JFrog services and sensitive software artifacts.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:jfrog|artifactory|bintray|xray)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['jfrog', 'artifactory', 'bintray', 'xray']
+    require_keyword: true
+    tags: [gitleaks, jfrog]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'jwt'
+    name: 'Uncovered a JSON Web Token, which may lead to unauthorized access to web applications and sensitive user data.'
+    description: 'Uncovered a JSON Web Token, which may lead to unauthorized access to web applications and sensitive user data.'
+    severity: high
+    confidence: medium
+    pattern: '\b(ey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9\/\\_-]{17,}\.(?:[a-zA-Z0-9\/\\_-]{10,}={0,2})?)(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['ey']
+    require_keyword: true
+    tags: [gitleaks, jwt]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'jwt-base64'
+    name: 'Detected a Base64-encoded JSON Web Token, posing a risk of exposing encoded authentication and data exchange information'
+    description: 'Detected a Base64-encoded JSON Web Token, posing a risk of exposing encoded authentication and data exchange information.'
+    severity: high
+    confidence: medium
+    pattern: '\bZXlK(?:(?P<alg>aGJHY2lPaU)|(?P<apu>aGNIVWlPaU)|(?P<apv>aGNIWWlPaU)|(?P<aud>aGRXUWlPaU)|(?P<b64>aU5qUWlP)|(?P<crit>amNtbDBJanBi)|(?P<cty>amRIa2lPaU)|(?P<epk>bGNHc2lPbn)|(?P<enc>bGJtTWlPaU)|(?P<jku>cWEzVWlPaU)|(?P<jwk>cWQyc2lPb)|(?P<iss>cGMzTWlPaU)|(?P<iv>cGRpSTZJ)|(?P<kid>cmFXUWlP)|(?P<key_ops>clpYbGZiM0J6SWpwY)|(?P<kty>cmRIa2lPaUp)|(?P<nonce>dWIyNWpaU0k2)|(?P<p2c>d01tTWlP)|(?P<p2s>d01uTWlPaU)|(?P<ppt>d2NIUWlPaU)|(?P<sub>emRXSWlPaU)|(?P<svt>emRuUWlP)|(?P<tag>MFlXY2lPaU)|(?P<typ>MGVYQWlPaUp)|(?P<url>MWNtd2l)|(?P<use>MWMyVWlPaUp)|(?P<ver>MlpYSWlPaU)|(?P<version>MlpYSnphVzl1SWpv)|(?P<x>NElqb2)|(?P<x5c>NE5XTWlP)|(?P<x5t>NE5YUWlPaU)|(?P<x5ts256>NE5YUWpVekkxTmlJNkl)|(?P<x5u>NE5YVWlPaU)|(?P<zip>NmFYQWlPaU))[a-zA-Z0-9\/\\_+\-\r\n]{40,}={0,2}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['zxlk']
+    require_keyword: true
+    tags: [gitleaks, jwt]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'kraken-access-token'
+    name: 'Identified a Kraken Access Token, potentially compromising cryptocurrency trading accounts and financial security.'
+    description: 'Identified a Kraken Access Token, potentially compromising cryptocurrency trading accounts and financial security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:kraken)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9\/=_\+\-]{80,90})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['kraken']
+    require_keyword: true
+    tags: [gitleaks, kraken]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'kubernetes-secret-yaml'
+    name: 'Possible Kubernetes Secret detected, posing a risk of leaking credentials/tokens from your deployments'
+    description: 'Possible Kubernetes Secret detected, posing a risk of leaking credentials/tokens from your deployments'
+    severity: high
+    confidence: medium
+    pattern: '(?i)(?:\bkind:[ \t]*["'']?\bsecret\b["'']?(?s:.){0,200}?\bdata:(?s:.){0,100}?\s+([\w.-]+:(?:[ \t]*(?:\||>[-+]?)\s+)?[ \t]*(?:["'']?[a-z0-9+/]{10,}={0,3}["'']?|\{\{[ \t\w"|$:=,.-]+}}|""|''''))|\bdata:(?s:.){0,100}?\s+([\w.-]+:(?:[ \t]*(?:\||>[-+]?)\s+)?[ \t]*(?:["'']?[a-z0-9+/]{10,}={0,3}["'']?|\{\{[ \t\w"|$:=,.-]+}}|""|''''))(?s:.){0,200}?\bkind:[ \t]*["'']?\bsecret\b["'']?)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['secret']
+    require_keyword: true
+    tags: [gitleaks, kubernetes]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'kucoin-access-token'
+    name: 'Found a Kucoin Access Token, risking unauthorized access to cryptocurrency exchange services and transactions.'
+    description: 'Found a Kucoin Access Token, risking unauthorized access to cryptocurrency exchange services and transactions.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:kucoin)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{24})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['kucoin']
+    require_keyword: true
+    tags: [gitleaks, kucoin]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'kucoin-secret-key'
+    name: 'Discovered a Kucoin Secret Key, which could lead to compromised cryptocurrency operations and financial data breaches.'
+    description: 'Discovered a Kucoin Secret Key, which could lead to compromised cryptocurrency operations and financial data breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:kucoin)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['kucoin']
+    require_keyword: true
+    tags: [gitleaks, kucoin]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'launchdarkly-access-token'
+    name: 'Uncovered a Launchdarkly Access Token, potentially compromising feature flag management and application functionality.'
+    description: 'Uncovered a Launchdarkly Access Token, potentially compromising feature flag management and application functionality.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:launchdarkly)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9=_\-]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['launchdarkly']
+    require_keyword: true
+    tags: [gitleaks, launchdarkly]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'linear-api-key'
+    name: 'Detected a Linear API Token, posing a risk to project management tools and sensitive task data.'
+    description: 'Detected a Linear API Token, posing a risk to project management tools and sensitive task data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)lin_api_[a-z0-9]{40}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['lin_api_']
+    require_keyword: true
+    tags: [gitleaks, linear]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'linear-client-secret'
+    name: 'Identified a Linear Client Secret, which may compromise secure integrations and sensitive project management data.'
+    description: 'Identified a Linear Client Secret, which may compromise secure integrations and sensitive project management data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:linear)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['linear']
+    require_keyword: true
+    tags: [gitleaks, linear]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'linkedin-client-id'
+    name: 'Found a LinkedIn Client ID, risking unauthorized access to LinkedIn integrations and professional data exposure.'
+    description: 'Found a LinkedIn Client ID, risking unauthorized access to LinkedIn integrations and professional data exposure.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:linked[_-]?in)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{14})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['linkedin', 'linked_in', 'linked-in']
+    require_keyword: true
+    tags: [gitleaks, linkedin]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'linkedin-client-secret'
+    name: 'Discovered a LinkedIn Client secret, potentially compromising LinkedIn application integrations and user data.'
+    description: 'Discovered a LinkedIn Client secret, potentially compromising LinkedIn application integrations and user data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:linked[_-]?in)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{16})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['linkedin', 'linked_in', 'linked-in']
+    require_keyword: true
+    tags: [gitleaks, linkedin]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'lob-api-key'
+    name: 'Uncovered a Lob API Key, which could lead to unauthorized access to mailing and address verification services.'
+    description: 'Uncovered a Lob API Key, which could lead to unauthorized access to mailing and address verification services.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:lob)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}((live|test)_[a-f0-9]{35})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['test_', 'live_']
+    require_keyword: true
+    tags: [gitleaks, lob]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'lob-pub-api-key'
+    name: 'Detected a Lob Publishable API Key, posing a risk of exposing mail and print service integrations.'
+    description: 'Detected a Lob Publishable API Key, posing a risk of exposing mail and print service integrations.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:lob)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}((test|live)_pub_[a-f0-9]{31})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['test_pub', 'live_pub', '_pub']
+    require_keyword: true
+    tags: [gitleaks, lob]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'looker-client-id'
+    name: 'Found a Looker Client ID, risking unauthorized access to a Looker account and exposing sensitive data.'
+    description: 'Found a Looker Client ID, risking unauthorized access to a Looker account and exposing sensitive data.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:looker)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{20})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['looker']
+    require_keyword: true
+    tags: [gitleaks, looker]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'looker-client-secret'
+    name: 'Found a Looker Client Secret, risking unauthorized access to a Looker account and exposing sensitive data.'
+    description: 'Found a Looker Client Secret, risking unauthorized access to a Looker account and exposing sensitive data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:looker)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{24})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['looker']
+    require_keyword: true
+    tags: [gitleaks, looker]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'mailchimp-api-key'
+    name: 'Identified a Mailchimp API key, potentially compromising email marketing campaigns and subscriber data.'
+    description: 'Identified a Mailchimp API key, potentially compromising email marketing campaigns and subscriber data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:MailchimpSDK.initialize|mailchimp)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{32}-us\d\d)(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['mailchimp']
+    require_keyword: true
+    tags: [gitleaks, mailchimp]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'mailgun-private-api-token'
+    name: 'Found a Mailgun private API token, risking unauthorized email service operations and data breaches.'
+    description: 'Found a Mailgun private API token, risking unauthorized email service operations and data breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:mailgun)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(key-[a-f0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['mailgun']
+    require_keyword: true
+    tags: [gitleaks, mailgun]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'mailgun-pub-key'
+    name: 'Discovered a Mailgun public validation key, which could expose email verification processes and associated data.'
+    description: 'Discovered a Mailgun public validation key, which could expose email verification processes and associated data.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:mailgun)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(pubkey-[a-f0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['mailgun']
+    require_keyword: true
+    tags: [gitleaks, mailgun]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'mailgun-signing-key'
+    name: 'Uncovered a Mailgun webhook signing key, potentially compromising email automation and data integrity.'
+    description: 'Uncovered a Mailgun webhook signing key, potentially compromising email automation and data integrity.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:mailgun)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-h0-9]{32}-[a-h0-9]{8}-[a-h0-9]{8})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['mailgun']
+    require_keyword: true
+    tags: [gitleaks, mailgun]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'mapbox-api-token'
+    name: 'Detected a MapBox API token, posing a risk to geospatial services and sensitive location data exposure.'
+    description: 'Detected a MapBox API token, posing a risk to geospatial services and sensitive location data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:mapbox)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(pk\.[a-z0-9]{60}\.[a-z0-9]{22})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['mapbox']
+    require_keyword: true
+    tags: [gitleaks, mapbox]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'mattermost-access-token'
+    name: 'Identified a Mattermost Access Token, which may compromise team communication channels and data privacy.'
+    description: 'Identified a Mattermost Access Token, which may compromise team communication channels and data privacy.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:mattermost)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{26})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['mattermost']
+    require_keyword: true
+    tags: [gitleaks, mattermost]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'maxmind-license-key'
+    name: 'Discovered a potential MaxMind license key.'
+    description: 'Discovered a potential MaxMind license key.'
+    severity: medium
+    confidence: medium
+    pattern: '\b([A-Za-z0-9]{6}_[A-Za-z0-9]{29}_mmk)(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['_mmk']
+    require_keyword: true
+    tags: [gitleaks, maxmind]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'messagebird-api-token'
+    name: 'Found a MessageBird API token, risking unauthorized access to communication platforms and message data.'
+    description: 'Found a MessageBird API token, risking unauthorized access to communication platforms and message data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:message[_-]?bird)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{25})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['messagebird', 'message-bird', 'message_bird']
+    require_keyword: true
+    tags: [gitleaks, messagebird]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'messagebird-client-id'
+    name: 'Discovered a MessageBird client ID, potentially compromising API integrations and sensitive communication data.'
+    description: 'Discovered a MessageBird client ID, potentially compromising API integrations and sensitive communication data.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:message[_-]?bird)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['messagebird', 'message-bird', 'message_bird']
+    require_keyword: true
+    tags: [gitleaks, messagebird]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'microsoft-teams-webhook'
+    name: 'Uncovered a Microsoft Teams Webhook, which could lead to unauthorized access to team collaboration tools and data leaks.'
+    description: 'Uncovered a Microsoft Teams Webhook, which could lead to unauthorized access to team collaboration tools and data leaks.'
+    severity: medium
+    confidence: medium
+    pattern: 'https://[a-z0-9]+\.webhook\.office\.com/webhookb2/[a-z0-9]{8}-([a-z0-9]{4}-){3}[a-z0-9]{12}@[a-z0-9]{8}-([a-z0-9]{4}-){3}[a-z0-9]{12}/IncomingWebhook/[a-z0-9]{32}/[a-z0-9]{8}-([a-z0-9]{4}-){3}[a-z0-9]{12}'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['webhook.office.com', 'webhookb2', 'incomingwebhook']
+    require_keyword: true
+    tags: [gitleaks, microsoft]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'netlify-access-token'
+    name: 'Detected a Netlify Access Token, potentially compromising web hosting services and site management.'
+    description: 'Detected a Netlify Access Token, potentially compromising web hosting services and site management.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:netlify)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9=_\-]{40,46})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['netlify']
+    require_keyword: true
+    tags: [gitleaks, netlify]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'new-relic-browser-api-token'
+    name: 'Identified a New Relic ingest browser API token, risking unauthorized access to application performance data and analyti'
+    description: 'Identified a New Relic ingest browser API token, risking unauthorized access to application performance data and analytics.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:new-relic|newrelic|new_relic)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(NRJS-[a-f0-9]{19})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['nrjs-']
+    require_keyword: true
+    tags: [gitleaks, new]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'new-relic-insert-key'
+    name: 'Discovered a New Relic insight insert key, compromising data injection into the platform.'
+    description: 'Discovered a New Relic insight insert key, compromising data injection into the platform.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:new-relic|newrelic|new_relic)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(NRII-[a-z0-9-]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['nrii-']
+    require_keyword: true
+    tags: [gitleaks, new]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'new-relic-user-api-id'
+    name: 'Found a New Relic user API ID, posing a risk to application monitoring services and data integrity.'
+    description: 'Found a New Relic user API ID, posing a risk to application monitoring services and data integrity.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:new-relic|newrelic|new_relic)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['new-relic', 'newrelic', 'new_relic']
+    require_keyword: true
+    tags: [gitleaks, new]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'new-relic-user-api-key'
+    name: 'Discovered a New Relic user API Key, which could lead to compromised application insights and performance monitoring.'
+    description: 'Discovered a New Relic user API Key, which could lead to compromised application insights and performance monitoring.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:new-relic|newrelic|new_relic)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(NRAK-[a-z0-9]{27})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['nrak']
+    require_keyword: true
+    tags: [gitleaks, new]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'notion-api-token'
+    name: 'Notion API token'
+    description: 'Notion API token'
+    severity: high
+    confidence: medium
+    pattern: '\b(ntn_[0-9]{11}[A-Za-z0-9]{32}[A-Za-z0-9]{3})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['ntn_']
+    require_keyword: true
+    tags: [gitleaks, notion]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'nuget-config-password'
+    name: 'Identified a password within a Nuget config file, potentially compromising package management access.'
+    description: 'Identified a password within a Nuget config file, potentially compromising package management access.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)<add key=\"(?:(?:ClearText)?Password)\"\s*value=\"(.{8,})\"\s*/>'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 1.0
+      min_length: 0
+    keywords: ['<add key=']
+    require_keyword: true
+    tags: [gitleaks, nuget]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'nytimes-access-token'
+    name: 'Detected a Nytimes Access Token, risking unauthorized access to New York Times APIs and content services.'
+    description: 'Detected a Nytimes Access Token, risking unauthorized access to New York Times APIs and content services.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:nytimes|new-york-times,|newyorktimes)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9=_\-]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['nytimes', 'new-york-times', 'newyorktimes']
+    require_keyword: true
+    tags: [gitleaks, nytimes]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'octopus-deploy-api-key'
+    name: 'Discovered a potential Octopus Deploy API key, risking application deployments and operational security.'
+    description: 'Discovered a potential Octopus Deploy API key, risking application deployments and operational security.'
+    severity: high
+    confidence: medium
+    pattern: '\b(API-[A-Z0-9]{26})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['api-']
+    require_keyword: true
+    tags: [gitleaks, octopus]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'okta-access-token'
+    name: 'Identified an Okta Access Token, which may compromise identity management services and user authentication data.'
+    description: 'Identified an Okta Access Token, which may compromise identity management services and user authentication data.'
+    severity: high
+    confidence: medium
+    pattern: '[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:(?-i:[Oo]kta|OKTA))(?:[ \t\w.-]{0,20})[\s''"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(00[\w=\-]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['okta']
+    require_keyword: true
+    tags: [gitleaks, okta]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'openshift-user-token'
+    name: 'Found an OpenShift user token, potentially compromising an OpenShift/Kubernetes cluster.'
+    description: 'Found an OpenShift user token, potentially compromising an OpenShift/Kubernetes cluster.'
+    severity: high
+    confidence: medium
+    pattern: '\b(sha256~[\w-]{43})(?:[^\w-]|\Z)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.5
+      min_length: 0
+    keywords: ['sha256~']
+    require_keyword: true
+    tags: [gitleaks, openshift]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'perplexity-api-key'
+    name: 'Detected a Perplexity API key, which could lead to unauthorized access to Perplexity AI services and data exposure.'
+    description: 'Detected a Perplexity API key, which could lead to unauthorized access to Perplexity AI services and data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '\b(pplx-[a-zA-Z0-9]{48})(?:[\x60''"\s;]|\\[nr]|$|\b)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['pplx-']
+    require_keyword: true
+    tags: [gitleaks, perplexity]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'plaid-api-token'
+    name: 'Discovered a Plaid API Token, potentially compromising financial data aggregation and banking services.'
+    description: 'Discovered a Plaid API Token, potentially compromising financial data aggregation and banking services.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:plaid)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(access-(?:sandbox|development|production)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['plaid']
+    require_keyword: true
+    tags: [gitleaks, plaid]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'plaid-client-id'
+    name: 'Uncovered a Plaid Client ID, which could lead to unauthorized financial service integrations and data breaches.'
+    description: 'Uncovered a Plaid Client ID, which could lead to unauthorized financial service integrations and data breaches.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:plaid)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{24})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.5
+      min_length: 0
+    keywords: ['plaid']
+    require_keyword: true
+    tags: [gitleaks, plaid]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'plaid-secret-key'
+    name: 'Detected a Plaid Secret key, risking unauthorized access to financial accounts and sensitive transaction data.'
+    description: 'Detected a Plaid Secret key, risking unauthorized access to financial accounts and sensitive transaction data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:plaid)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{30})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.5
+      min_length: 0
+    keywords: ['plaid']
+    require_keyword: true
+    tags: [gitleaks, plaid]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'planetscale-api-token'
+    name: 'Identified a PlanetScale API token, potentially compromising database management and operations.'
+    description: 'Identified a PlanetScale API token, potentially compromising database management and operations.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(pscale_tkn_[\w=\.-]{32,64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['pscale_tkn_']
+    require_keyword: true
+    tags: [gitleaks, planetscale]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'planetscale-oauth-token'
+    name: 'Found a PlanetScale OAuth token, posing a risk to database access control and sensitive data integrity.'
+    description: 'Found a PlanetScale OAuth token, posing a risk to database access control and sensitive data integrity.'
+    severity: high
+    confidence: medium
+    pattern: '\b(pscale_oauth_[\w=\.-]{32,64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['pscale_oauth_']
+    require_keyword: true
+    tags: [gitleaks, planetscale]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'planetscale-password'
+    name: 'Discovered a PlanetScale password, which could lead to unauthorized database operations and data breaches.'
+    description: 'Discovered a PlanetScale password, which could lead to unauthorized database operations and data breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(pscale_pw_[\w=\.-]{32,64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['pscale_pw_']
+    require_keyword: true
+    tags: [gitleaks, planetscale]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'postman-api-token'
+    name: 'Uncovered a Postman API token, potentially compromising API testing and development workflows.'
+    description: 'Uncovered a Postman API token, potentially compromising API testing and development workflows.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(PMAK-[a-f0-9]{24}\-[a-f0-9]{34})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['pmak-']
+    require_keyword: true
+    tags: [gitleaks, postman]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'prefect-api-token'
+    name: 'Detected a Prefect API token, risking unauthorized access to workflow management and automation services.'
+    description: 'Detected a Prefect API token, risking unauthorized access to workflow management and automation services.'
+    severity: high
+    confidence: medium
+    pattern: '\b(pnu_[a-zA-Z0-9]{36})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['pnu_']
+    require_keyword: true
+    tags: [gitleaks, prefect]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'private-key'
+    name: 'Identified a Private Key, which may compromise cryptographic security and sensitive data encryption.'
+    description: 'Identified a Private Key, which may compromise cryptographic security and sensitive data encryption.'
+    severity: critical
+    confidence: high
+    pattern: '(?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\s\S-]{64,}?KEY(?: BLOCK)?-----'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['-----begin']
+    require_keyword: true
+    tags: [gitleaks, private]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'privateai-api-token'
+    name: 'Identified a PrivateAI Token, posing a risk of unauthorized access to AI services and data manipulation.'
+    description: 'Identified a PrivateAI Token, posing a risk of unauthorized access to AI services and data manipulation.'
+    severity: high
+    confidence: medium
+    pattern: '[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:private[_-]?ai)(?:[ \t\w.-]{0,20})[\s''"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{32})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['privateai', 'private_ai', 'private-ai']
+    require_keyword: true
+    tags: [gitleaks, privateai]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'pulumi-api-token'
+    name: 'Found a Pulumi API token, posing a risk to infrastructure as code services and cloud resource management.'
+    description: 'Found a Pulumi API token, posing a risk to infrastructure as code services and cloud resource management.'
+    severity: high
+    confidence: medium
+    pattern: '\b(pul-[a-f0-9]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['pul-']
+    require_keyword: true
+    tags: [gitleaks, pulumi]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'rapidapi-access-token'
+    name: 'Uncovered a RapidAPI Access Token, which could lead to unauthorized access to various APIs and data services.'
+    description: 'Uncovered a RapidAPI Access Token, which could lead to unauthorized access to various APIs and data services.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:rapidapi)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9_-]{50})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['rapidapi']
+    require_keyword: true
+    tags: [gitleaks, rapidapi]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'readme-api-token'
+    name: 'Detected a Readme API token, risking unauthorized documentation management and content exposure.'
+    description: 'Detected a Readme API token, risking unauthorized documentation management and content exposure.'
+    severity: high
+    confidence: medium
+    pattern: '\b(rdme_[a-z0-9]{70})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['rdme_']
+    require_keyword: true
+    tags: [gitleaks, readme]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'rubygems-api-token'
+    name: 'Identified a Rubygem API token, potentially compromising Ruby library distribution and package management.'
+    description: 'Identified a Rubygem API token, potentially compromising Ruby library distribution and package management.'
+    severity: high
+    confidence: medium
+    pattern: '\b(rubygems_[a-f0-9]{48})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['rubygems_']
+    require_keyword: true
+    tags: [gitleaks, rubygems]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'scalingo-api-token'
+    name: 'Found a Scalingo API token, posing a risk to cloud platform services and application deployment security.'
+    description: 'Found a Scalingo API token, posing a risk to cloud platform services and application deployment security.'
+    severity: high
+    confidence: medium
+    pattern: '\b(tk-us-[\w-]{48})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['tk-us-']
+    require_keyword: true
+    tags: [gitleaks, scalingo]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sendbird-access-id'
+    name: 'Discovered a Sendbird Access ID, which could compromise chat and messaging platform integrations.'
+    description: 'Discovered a Sendbird Access ID, which could compromise chat and messaging platform integrations.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:sendbird)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['sendbird']
+    require_keyword: true
+    tags: [gitleaks, sendbird]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sendbird-access-token'
+    name: 'Uncovered a Sendbird Access Token, potentially risking unauthorized access to communication services and user data.'
+    description: 'Uncovered a Sendbird Access Token, potentially risking unauthorized access to communication services and user data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:sendbird)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['sendbird']
+    require_keyword: true
+    tags: [gitleaks, sendbird]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sendgrid-api-token'
+    name: 'Detected a SendGrid API token, posing a risk of unauthorized email service operations and data exposure.'
+    description: 'Detected a SendGrid API token, posing a risk of unauthorized email service operations and data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(SG\.[a-z0-9=_\-\.]{66})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['sg.']
+    require_keyword: true
+    tags: [gitleaks, sendgrid]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sendinblue-api-token'
+    name: 'Identified a Sendinblue API token, which may compromise email marketing services and subscriber data privacy.'
+    description: 'Identified a Sendinblue API token, which may compromise email marketing services and subscriber data privacy.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(xkeysib-[a-f0-9]{64}\-[a-z0-9]{16})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['xkeysib-']
+    require_keyword: true
+    tags: [gitleaks, sendinblue]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sentry-access-token'
+    name: 'Found a Sentry.io Access Token (old format), risking unauthorized access to error tracking services and sensitive applic'
+    description: 'Found a Sentry.io Access Token (old format), risking unauthorized access to error tracking services and sensitive application data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:sentry)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['sentry']
+    require_keyword: true
+    tags: [gitleaks, sentry]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sentry-org-token'
+    name: 'Found a Sentry.io Organization Token, risking unauthorized access to error tracking services and sensitive application d'
+    description: 'Found a Sentry.io Organization Token, risking unauthorized access to error tracking services and sensitive application data.'
+    severity: high
+    confidence: medium
+    pattern: '\bsntrys_eyJpYXQiO[a-zA-Z0-9+/]{10,200}(?:LCJyZWdpb25fdXJs|InJlZ2lvbl91cmwi|cmVnaW9uX3VybCI6)[a-zA-Z0-9+/]{10,200}={0,2}_[a-zA-Z0-9+/]{43}(?:[^a-zA-Z0-9+/]|\Z)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.5
+      min_length: 0
+    keywords: ['sntrys_eyjpyxqio']
+    require_keyword: true
+    tags: [gitleaks, sentry]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sentry-user-token'
+    name: 'Found a Sentry.io User Token, risking unauthorized access to error tracking services and sensitive application data.'
+    description: 'Found a Sentry.io User Token, risking unauthorized access to error tracking services and sensitive application data.'
+    severity: high
+    confidence: medium
+    pattern: '\b(sntryu_[a-f0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.5
+      min_length: 0
+    keywords: ['sntryu_']
+    require_keyword: true
+    tags: [gitleaks, sentry]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'settlemint-application-access-token'
+    name: 'Found a Settlemint Application Access Token.'
+    description: 'Found a Settlemint Application Access Token.'
+    severity: high
+    confidence: medium
+    pattern: '\b(sm_aat_[a-zA-Z0-9]{16})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['sm_aat']
+    require_keyword: true
+    tags: [gitleaks, settlemint]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'settlemint-personal-access-token'
+    name: 'Found a Settlemint Personal Access Token.'
+    description: 'Found a Settlemint Personal Access Token.'
+    severity: high
+    confidence: medium
+    pattern: '\b(sm_pat_[a-zA-Z0-9]{16})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['sm_pat']
+    require_keyword: true
+    tags: [gitleaks, settlemint]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'settlemint-service-access-token'
+    name: 'Found a Settlemint Service Access Token.'
+    description: 'Found a Settlemint Service Access Token.'
+    severity: high
+    confidence: medium
+    pattern: '\b(sm_sat_[a-zA-Z0-9]{16})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['sm_sat']
+    require_keyword: true
+    tags: [gitleaks, settlemint]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'shippo-api-token'
+    name: 'Discovered a Shippo API token, potentially compromising shipping services and customer order data.'
+    description: 'Discovered a Shippo API token, potentially compromising shipping services and customer order data.'
+    severity: high
+    confidence: medium
+    pattern: '\b(shippo_(?:live|test)_[a-fA-F0-9]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['shippo_']
+    require_keyword: true
+    tags: [gitleaks, shippo]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'shopify-custom-access-token'
+    name: 'Detected a Shopify custom access token, potentially compromising custom app integrations and e-commerce data security.'
+    description: 'Detected a Shopify custom access token, potentially compromising custom app integrations and e-commerce data security.'
+    severity: high
+    confidence: medium
+    pattern: 'shpca_[a-fA-F0-9]{32}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['shpca_']
+    require_keyword: true
+    tags: [gitleaks, shopify]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'shopify-private-app-access-token'
+    name: 'Identified a Shopify private app access token, risking unauthorized access to private app data and store operations.'
+    description: 'Identified a Shopify private app access token, risking unauthorized access to private app data and store operations.'
+    severity: high
+    confidence: medium
+    pattern: 'shppa_[a-fA-F0-9]{32}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['shppa_']
+    require_keyword: true
+    tags: [gitleaks, shopify]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'shopify-shared-secret'
+    name: 'Found a Shopify shared secret, posing a risk to application authentication and e-commerce platform security.'
+    description: 'Found a Shopify shared secret, posing a risk to application authentication and e-commerce platform security.'
+    severity: high
+    confidence: medium
+    pattern: 'shpss_[a-fA-F0-9]{32}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['shpss_']
+    require_keyword: true
+    tags: [gitleaks, shopify]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sidekiq-secret'
+    name: 'Discovered a Sidekiq Secret, which could lead to compromised background job processing and application data breaches.'
+    description: 'Discovered a Sidekiq Secret, which could lead to compromised background job processing and application data breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:BUNDLE_ENTERPRISE__CONTRIBSYS__COM|BUNDLE_GEMS__CONTRIBSYS__COM)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-f0-9]{8}:[a-f0-9]{8})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['bundle_enterprise__contribsys__com', 'bundle_gems__contribsys__com']
+    require_keyword: true
+    tags: [gitleaks, sidekiq]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sidekiq-sensitive-url'
+    name: 'Uncovered a Sidekiq Sensitive URL, potentially exposing internal job queues and sensitive operation details.'
+    description: 'Uncovered a Sidekiq Sensitive URL, potentially exposing internal job queues and sensitive operation details.'
+    severity: medium
+    confidence: medium
+    pattern: '(?i)\bhttps?://([a-f0-9]{8}:[a-f0-9]{8})@(?:gems.contribsys.com|enterprise.contribsys.com)(?:[\/|\#|\?|:]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['gems.contribsys.com', 'enterprise.contribsys.com']
+    require_keyword: true
+    tags: [gitleaks, sidekiq]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-app-token'
+    name: 'Detected a Slack App-level token, risking unauthorized access to Slack applications and workspace data.'
+    description: 'Detected a Slack App-level token, risking unauthorized access to Slack applications and workspace data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['xapp']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-bot-token'
+    name: 'Identified a Slack Bot token, which may compromise bot integrations and communication channel security.'
+    description: 'Identified a Slack Bot token, which may compromise bot integrations and communication channel security.'
+    severity: high
+    confidence: medium
+    pattern: 'xoxb-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['xoxb']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-config-access-token'
+    name: 'Found a Slack Configuration access token, posing a risk to workspace configuration and sensitive data access.'
+    description: 'Found a Slack Configuration access token, posing a risk to workspace configuration and sensitive data access.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)xoxe.xox[bp]-\d-[A-Z0-9]{163,166}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['xoxe.xoxb-', 'xoxe.xoxp-']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-config-refresh-token'
+    name: 'Discovered a Slack Configuration refresh token, potentially allowing prolonged unauthorized access to configuration sett'
+    description: 'Discovered a Slack Configuration refresh token, potentially allowing prolonged unauthorized access to configuration settings.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)xoxe-\d-[A-Z0-9]{146}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['xoxe-']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-legacy-bot-token'
+    name: 'Uncovered a Slack Legacy bot token, which could lead to compromised legacy bot operations and data exposure.'
+    description: 'Uncovered a Slack Legacy bot token, which could lead to compromised legacy bot operations and data exposure.'
+    severity: high
+    confidence: medium
+    pattern: 'xoxb-[0-9]{8,14}-[a-zA-Z0-9]{18,26}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['xoxb']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-legacy-token'
+    name: 'Detected a Slack Legacy token, risking unauthorized access to older Slack integrations and user data.'
+    description: 'Detected a Slack Legacy token, risking unauthorized access to older Slack integrations and user data.'
+    severity: high
+    confidence: medium
+    pattern: 'xox[os]-\d+-\d+-\d+-[a-fA-F\d]+'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['xoxo', 'xoxs']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-legacy-workspace-token'
+    name: 'Identified a Slack Legacy Workspace token, potentially compromising access to workspace data and legacy features.'
+    description: 'Identified a Slack Legacy Workspace token, potentially compromising access to workspace data and legacy features.'
+    severity: high
+    confidence: medium
+    pattern: 'xox[ar]-(?:\d-)?[0-9a-zA-Z]{8,48}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['xoxa', 'xoxr']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-user-token'
+    name: 'Found a Slack User token, posing a risk of unauthorized user impersonation and data access within Slack workspaces.'
+    description: 'Found a Slack User token, posing a risk of unauthorized user impersonation and data access within Slack workspaces.'
+    severity: high
+    confidence: medium
+    pattern: 'xox[pe](?:-[0-9]{10,13}){3}-[a-zA-Z0-9-]{28,34}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['xoxp-', 'xoxe-']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'slack-webhook-url'
+    name: 'Discovered a Slack Webhook, which could lead to unauthorized message posting and data leakage in Slack channels.'
+    description: 'Discovered a Slack Webhook, which could lead to unauthorized message posting and data leakage in Slack channels.'
+    severity: medium
+    confidence: medium
+    pattern: '(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['hooks.slack.com']
+    require_keyword: true
+    tags: [gitleaks, slack]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'snyk-api-token'
+    name: 'Uncovered a Snyk API token, potentially compromising software vulnerability scanning and code security.'
+    description: 'Uncovered a Snyk API token, potentially compromising software vulnerability scanning and code security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:snyk[_.-]?(?:(?:api|oauth)[_.-]?)?(?:key|token))(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['snyk']
+    require_keyword: true
+    tags: [gitleaks, snyk]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sonar-api-token'
+    name: 'Uncovered a Sonar API token, potentially compromising software vulnerability scanning and code security.'
+    description: 'Uncovered a Sonar API token, potentially compromising software vulnerability scanning and code security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:sonar[_.-]?(login|token))(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}((?:squ_|sqp_|sqa_)?[a-z0-9=_\-]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['sonar']
+    require_keyword: true
+    tags: [gitleaks, sonar]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sourcegraph-access-token'
+    name: 'Sourcegraph is a code search and navigation engine.'
+    description: 'Sourcegraph is a code search and navigation engine.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)\b(\b(sgp_(?:[a-fA-F0-9]{16}|local)_[a-fA-F0-9]{40}|sgp_[a-fA-F0-9]{40}|[a-fA-F0-9]{40})\b)(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['sgp_', 'sourcegraph']
+    require_keyword: true
+    tags: [gitleaks, sourcegraph]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'square-access-token'
+    name: 'Detected a Square Access Token, risking unauthorized payment processing and financial transaction exposure.'
+    description: 'Detected a Square Access Token, risking unauthorized payment processing and financial transaction exposure.'
+    severity: high
+    confidence: medium
+    pattern: '\b((?:EAAA|sq0atp-)[\w-]{22,60})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['sq0atp-', 'eaaa']
+    require_keyword: true
+    tags: [gitleaks, square]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'squarespace-access-token'
+    name: 'Identified a Squarespace Access Token, which may compromise website management and content control on Squarespace.'
+    description: 'Identified a Squarespace Access Token, which may compromise website management and content control on Squarespace.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:squarespace)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['squarespace']
+    require_keyword: true
+    tags: [gitleaks, squarespace]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'stripe-access-token'
+    name: 'Found a Stripe Access Token, posing a risk to payment processing services and sensitive financial data.'
+    description: 'Found a Stripe Access Token, posing a risk to payment processing services and sensitive financial data.'
+    severity: high
+    confidence: medium
+    pattern: '\b((?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,99})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 2.0
+      min_length: 0
+    keywords: ['sk_test', 'sk_live', 'sk_prod', 'rk_test', 'rk_live', 'rk_prod']
+    require_keyword: true
+    tags: [gitleaks, stripe]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sumologic-access-id'
+    name: 'Discovered a SumoLogic Access ID, potentially compromising log management services and data analytics integrity.'
+    description: 'Discovered a SumoLogic Access ID, potentially compromising log management services and data analytics integrity.'
+    severity: medium
+    confidence: medium
+    pattern: '[\w.-]{0,50}?(?i:[\w.-]{0,50}?(?:(?-i:[Ss]umo|SUMO))(?:[ \t\w.-]{0,20})[\s''"]{0,3})(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(su[a-zA-Z0-9]{12})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['sumo']
+    require_keyword: true
+    tags: [gitleaks, sumologic]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'sumologic-access-token'
+    name: 'Uncovered a SumoLogic Access Token, which could lead to unauthorized access to log data and analytics insights.'
+    description: 'Uncovered a SumoLogic Access Token, which could lead to unauthorized access to log data and analytics insights.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:(?-i:[Ss]umo|SUMO))(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{64})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['sumo']
+    require_keyword: true
+    tags: [gitleaks, sumologic]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'telegram-bot-api-token'
+    name: 'Detected a Telegram Bot API Token, risking unauthorized bot operations and message interception on Telegram.'
+    description: 'Detected a Telegram Bot API Token, risking unauthorized bot operations and message interception on Telegram.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:telegr)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9]{5,16}:(?-i:A)[a-z0-9_\-]{34})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['telegr']
+    require_keyword: true
+    tags: [gitleaks, telegram]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'travisci-access-token'
+    name: 'Identified a Travis CI Access Token, potentially compromising continuous integration services and codebase security.'
+    description: 'Identified a Travis CI Access Token, potentially compromising continuous integration services and codebase security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:travis)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{22})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['travis']
+    require_keyword: true
+    tags: [gitleaks, travisci]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'twilio-api-key'
+    name: 'Found a Twilio API Key, posing a risk to communication services and sensitive customer interaction data.'
+    description: 'Found a Twilio API Key, posing a risk to communication services and sensitive customer interaction data.'
+    severity: high
+    confidence: medium
+    pattern: 'SK[0-9a-fA-F]{32}'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.0
+      min_length: 0
+    keywords: ['sk']
+    require_keyword: true
+    tags: [gitleaks, twilio]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'twitch-api-token'
+    name: 'Discovered a Twitch API token, which could compromise streaming services and account integrations.'
+    description: 'Discovered a Twitch API token, which could compromise streaming services and account integrations.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:twitch)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{30})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['twitch']
+    require_keyword: true
+    tags: [gitleaks, twitch]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'twitter-access-secret'
+    name: 'Uncovered a Twitter Access Secret, potentially risking unauthorized Twitter integrations and data breaches.'
+    description: 'Uncovered a Twitter Access Secret, potentially risking unauthorized Twitter integrations and data breaches.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:twitter)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{45})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['twitter']
+    require_keyword: true
+    tags: [gitleaks, twitter]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'twitter-access-token'
+    name: 'Detected a Twitter Access Token, posing a risk of unauthorized account operations and social media data exposure.'
+    description: 'Detected a Twitter Access Token, posing a risk of unauthorized account operations and social media data exposure.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:twitter)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([0-9]{15,25}-[a-zA-Z0-9]{20,40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['twitter']
+    require_keyword: true
+    tags: [gitleaks, twitter]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'twitter-api-key'
+    name: 'Identified a Twitter API Key, which may compromise Twitter application integrations and user data security.'
+    description: 'Identified a Twitter API Key, which may compromise Twitter application integrations and user data security.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:twitter)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{25})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['twitter']
+    require_keyword: true
+    tags: [gitleaks, twitter]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'twitter-api-secret'
+    name: 'Found a Twitter API Secret, risking the security of Twitter app integrations and sensitive data access.'
+    description: 'Found a Twitter API Secret, risking the security of Twitter app integrations and sensitive data access.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:twitter)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{50})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['twitter']
+    require_keyword: true
+    tags: [gitleaks, twitter]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'twitter-bearer-token'
+    name: 'Discovered a Twitter Bearer Token, potentially compromising API access and data retrieval from Twitter.'
+    description: 'Discovered a Twitter Bearer Token, potentially compromising API access and data retrieval from Twitter.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:twitter)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(A{22}[a-zA-Z0-9%]{80,100})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['twitter']
+    require_keyword: true
+    tags: [gitleaks, twitter]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'typeform-api-token'
+    name: 'Uncovered a Typeform API token, which could lead to unauthorized survey management and data collection.'
+    description: 'Uncovered a Typeform API token, which could lead to unauthorized survey management and data collection.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:typeform)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(tfp_[a-z0-9\-_\.=]{59})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['tfp_']
+    require_keyword: true
+    tags: [gitleaks, typeform]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'vault-batch-token'
+    name: 'Detected a Vault Batch Token, risking unauthorized access to secret management services and sensitive data.'
+    description: 'Detected a Vault Batch Token, risking unauthorized access to secret management services and sensitive data.'
+    severity: high
+    confidence: medium
+    pattern: '\b(hvb\.[\w-]{138,300})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 4.0
+      min_length: 0
+    keywords: ['hvb.']
+    require_keyword: true
+    tags: [gitleaks, vault]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'vault-service-token'
+    name: 'Identified a Vault Service Token, potentially compromising infrastructure security and access to sensitive credentials.'
+    description: 'Identified a Vault Service Token, potentially compromising infrastructure security and access to sensitive credentials.'
+    severity: high
+    confidence: medium
+    pattern: '\b((?:hvs\.[\w-]{90,120}|s\.(?i:[a-z0-9]{24})))(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: true
+      min_entropy: 3.5
+      min_length: 0
+    keywords: ['hvs.', 's.']
+    require_keyword: true
+    tags: [gitleaks, vault]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'yandex-access-token'
+    name: 'Found a Yandex Access Token, posing a risk to Yandex service integrations and user data privacy.'
+    description: 'Found a Yandex Access Token, posing a risk to Yandex service integrations and user data privacy.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:yandex)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(t1\.[A-Z0-9a-z_-]+[=]{0,2}\.[A-Z0-9a-z_-]{86}[=]{0,2})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['yandex']
+    require_keyword: true
+    tags: [gitleaks, yandex]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'yandex-api-key'
+    name: 'Discovered a Yandex API Key, which could lead to unauthorized access to Yandex services and data manipulation.'
+    description: 'Discovered a Yandex API Key, which could lead to unauthorized access to Yandex services and data manipulation.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:yandex)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(AQVN[A-Za-z0-9_\-]{35,38})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['yandex']
+    require_keyword: true
+    tags: [gitleaks, yandex]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'yandex-aws-access-token'
+    name: 'Uncovered a Yandex AWS Access Token, potentially compromising cloud resource access and data security on Yandex Cloud.'
+    description: 'Uncovered a Yandex AWS Access Token, potentially compromising cloud resource access and data security on Yandex Cloud.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:yandex)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}(YC[a-zA-Z0-9_\-]{38})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['yandex']
+    require_keyword: true
+    tags: [gitleaks, yandex]
+    references:
+      - https://github.com/gitleaks/gitleaks
+
+  - id: 'zendesk-secret-key'
+    name: 'Detected a Zendesk Secret Key, risking unauthorized access to customer support services and sensitive ticketing data.'
+    description: 'Detected a Zendesk Secret Key, risking unauthorized access to customer support services and sensitive ticketing data.'
+    severity: high
+    confidence: medium
+    pattern: '(?i)[\w.-]{0,50}?(?:zendesk)(?:[ \t\w.-]{0,20})[\s''"]{0,3}(?:=|>|:{1,3}=|\|\||:|=>|\?=|,)[\x60''"\s=]{0,5}([a-z0-9]{40})(?:[\x60''"\s;]|\\[nr]|$)'
+    capture: 0
+    entropy:
+      enabled: false
+    keywords: ['zendesk']
+    require_keyword: true
+    tags: [gitleaks, zendesk]
+    references:
+      - https://github.com/gitleaks/gitleaks

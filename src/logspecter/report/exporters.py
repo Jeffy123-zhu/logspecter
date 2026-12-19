@@ -64,6 +64,15 @@ _SARIF_LEVEL = {
     Severity.INFO: "note",
 }
 
+#: GitHub Code Scanning 要求的 security-severity 数值字符串（0.0 - 10.0）。
+_SARIF_SECURITY_SEVERITY = {
+    Severity.CRITICAL: "9.5",
+    Severity.HIGH: "7.5",
+    Severity.MEDIUM: "5.0",
+    Severity.LOW: "3.0",
+    Severity.INFO: "1.0",
+}
+
 
 def to_json(result: Any, *, include_secret: bool = False, indent: int = 2) -> str:
     """导出为 JSON 文本。``result`` 为 :class:`logspecter.engine.ScanResult`。"""
@@ -128,23 +137,52 @@ def to_csv(result: Any, *, include_secret: bool = False) -> str:
     return buffer.getvalue()
 
 
-def to_sarif(result: Any, *, include_secret: bool = False) -> str:
-    """导出为 SARIF 2.1.0 文本。"""
+def to_sarif(
+    result: Any,
+    *,
+    include_secret: bool = False,
+    blast_report: Any | None = None,
+) -> str:
+    """导出为企业级 SARIF 2.1.0 文本（兼容 GitHub Code Scanning / Azure DevOps）。"""
+    from logspecter.blast_radius.render import build_sarif_related_locations
+
     rules: dict[str, dict[str, Any]] = {}
     results: list[dict[str, Any]] = []
+    blast_by_fp = blast_report.by_fingerprint() if blast_report is not None else {}
 
     for group in result.groups:
         finding = group.representative
         if finding.rule_id not in rules:
+            rule_tags = list(dict.fromkeys([*finding.tags, "security", "secret-scanning"]))
             rules[finding.rule_id] = {
                 "id": finding.rule_id,
                 "name": finding.rule_name,
                 "shortDescription": {"text": finding.rule_name},
-                "fullDescription": {"text": finding.rule_name},
+                "fullDescription": {
+                    "text": (
+                        f"Detects leaked credential matching rule '{finding.rule_id}' "
+                        f"with entropy & schema validation."
+                    )
+                },
+                "helpUri": f"https://github.com/Jeffy123-zhu/logspecter/blob/main/docs/rules.md#{finding.rule_id}",
+                "help": {
+                    "text": (
+                        f"Rotate the leaked credential immediately, revoke active sessions, "
+                        f"and audit downstream cloud access for rule '{finding.rule_id}'."
+                    ),
+                    "markdown": (
+                        f"**Remediation for `{finding.rule_id}`**\n\n"
+                        "1. Revoke and rotate the exposed credential immediately.\n"
+                        "2. Audit post-leak CloudTrail / Kubernetes Audit activity.\n"
+                        "3. Scrub or redact affected log archives with `logspecter redact`."
+                    ),
+                },
                 "defaultConfiguration": {"level": _SARIF_LEVEL[finding.severity]},
                 "properties": {
-                    "tags": list(finding.tags) or ["security"],
+                    "tags": rule_tags,
                     "severity": finding.severity.value,
+                    "security-severity": _SARIF_SECURITY_SEVERITY[finding.severity],
+                    "precision": "very-high" if finding.confidence_score >= 0.85 else "high",
                 },
             }
         message = f"{finding.rule_name}: {finding.context_summary()}"
@@ -153,40 +191,55 @@ def to_sarif(result: Any, *, include_secret: bool = False) -> str:
         else:
             message += f" (masked={finding.secret_masked})"
 
-        results.append(
-            {
-                "ruleId": finding.rule_id,
-                "level": _SARIF_LEVEL[finding.severity],
-                "message": {"text": message},
-                "partialFingerprints": {"logspecterFingerprint/v1": group.fingerprint},
-                "locations": [
-                    {
-                        "physicalLocation": {
-                            "artifactLocation": {"uri": _sarif_uri(finding.source)},
-                            "region": {
-                                "startLine": max(1, finding.line),
-                                "startColumn": max(1, finding.column or 1),
-                            },
+        sarif_props: dict[str, Any] = {
+            "confidence": finding.confidence.value,
+            "confidenceScore": round(finding.confidence_score, 4),
+            "entropy": round(finding.entropy, 4),
+            "normalizedEntropy": round(finding.normalized_entropy, 4),
+            "charset": finding.charset,
+            "occurrences": group.occurrences,
+            "evidence": list(finding.evidence),
+            "cloudContext": dict(finding.cloud_context),
+        }
+
+        entry: dict[str, Any] = {
+            "ruleId": finding.rule_id,
+            "level": _SARIF_LEVEL[finding.severity],
+            "message": {"text": message},
+            "partialFingerprints": {
+                "logspecterFingerprint/v1": group.fingerprint,
+                "primaryLocationLineHash": f"{group.fingerprint}:{max(1, finding.line)}",
+            },
+            "locations": [
+                {
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": _sarif_uri(finding.source)},
+                        "region": {
+                            "startLine": max(1, finding.line),
+                            "startColumn": max(1, finding.column or 1),
                         },
-                        "logicalLocations": (
-                            [{"name": finding.json_path, "kind": "member"}]
-                            if finding.json_path
-                            else []
-                        ),
-                    }
-                ],
-                "properties": {
-                    "confidence": finding.confidence.value,
-                    "confidenceScore": round(finding.confidence_score, 4),
-                    "entropy": round(finding.entropy, 4),
-                    "normalizedEntropy": round(finding.normalized_entropy, 4),
-                    "charset": finding.charset,
-                    "occurrences": group.occurrences,
-                    "evidence": list(finding.evidence),
-                    "cloudContext": dict(finding.cloud_context),
-                },
+                    },
+                    "logicalLocations": (
+                        [{"name": finding.json_path, "kind": "member"}] if finding.json_path else []
+                    ),
+                }
+            ],
+            "properties": sarif_props,
+        }
+
+        assessment = blast_by_fp.get(group.fingerprint)
+        if assessment is not None:
+            sarif_props["blastRadius"] = {
+                "riskScore": assessment.risk_score,
+                "riskGrade": assessment.risk_grade.value,
+                "correlatedEvents": len(assessment.timeline),
+                "evidence": list(assessment.evidence),
             }
-        )
+            related = build_sarif_related_locations(assessment)
+            if related:
+                entry["relatedLocations"] = related
+
+        results.append(entry)
 
     document = {
         "version": "2.1.0",

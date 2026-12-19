@@ -18,6 +18,7 @@ htmlcov/
 # bench/ holds scratch output; only the corpus generator and its README are tracked
 bench/*
 !bench/generate_corpus.py
+!bench/compare_scanners.py
 !bench/README.md
 scratch/
 .logspecter-baseline.json

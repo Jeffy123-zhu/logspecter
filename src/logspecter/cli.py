@@ -1106,7 +1106,14 @@ def query(
             records = list(scan_res.groups)
 
     try:
-        rows = evaluate(ast, records)
+        blast_hook = None
+        if input_json is None and raw_paths:
+            from logspecter.blast_radius import load_audit_events, make_specterql_blast_hook
+            from logspecter.specterql.ast_nodes import BlastRadiusStage
+
+            if any(isinstance(s, BlastRadiusStage) for s in ast.stages):
+                blast_hook = make_specterql_blast_hook(load_audit_events(sources))
+        rows = evaluate(ast, records, blast_radius_hook=blast_hook)
     except SpecterQLError as exc:
         _fail(ui, str(exc))
         return
@@ -1140,6 +1147,104 @@ def query(
         out_console.print(table)
     if output is not None:
         _write_output(ui, output, out_console.export_text())
+
+
+# --------------------------------------------------------------------------------------
+# blast-radius
+# --------------------------------------------------------------------------------------
+
+
+def _parse_window_seconds(raw: str) -> int:
+    text = raw.strip().lower()
+    units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+    if len(text) >= 2 and text[-1] in units and text[:-1].isdigit():
+        val = int(text[:-1]) * units[text[-1]]
+        if val > 0:
+            return val
+    if text.isdigit() and int(text) > 0:
+        return int(text)
+    raise ValueError(f"无法解析时间窗 {raw!r}，示例: 30m / 24h / 7d")
+
+
+@app.command(
+    "blast-radius", help="跨日志关联 CloudTrail / K8s Audit，推演泄露凭据的爆炸半径与风险分级。"
+)
+def blast_radius_cmd(
+    paths: list[str] = typer.Argument(
+        ...,
+        metavar="PATHS...",
+        help="包含泄露日志与云审计日志（CloudTrail / K8s Audit）的文件或目录。",
+    ),
+    window: str = typer.Option(
+        "24h", "--window", "-w", help="泄露后关联时间窗（如 30m / 24h / 7d）。"
+    ),
+    output_format: str = typer.Option(
+        "json", "--format", "-f", help="输出格式：json / md / sarif。"
+    ),
+    output: str | None = typer.Option(
+        None, "--output", "-o", help="报告输出路径；省略则写 stdout。"
+    ),
+    workers: int | None = typer.Option(None, "--workers", "-j", help="并发进程数（1 为单进程）。"),
+    rule_paths: list[str] | None = typer.Option(None, "--rules", "-r", help="附加 YAML 规则。"),
+    builtin_rules: bool = typer.Option(True, "--builtin-rules/--no-builtin-rules"),
+) -> None:
+    from logspecter.blast_radius import (
+        analyze_blast_radius,
+        load_audit_events,
+    )
+    from logspecter.blast_radius import (
+        to_json as blast_to_json,
+    )
+    from logspecter.blast_radius import (
+        to_markdown as blast_to_markdown,
+    )
+
+    ui = Console(stderr=(output is None), highlight=False)
+    fmt = output_format.strip().lower()
+    if fmt not in ("json", "md", "markdown", "sarif"):
+        _fail(ui, f"不支持的爆炸半径输出格式 {output_format!r}，可选: json, md, sarif")
+        return
+
+    try:
+        window_seconds = _parse_window_seconds(window)
+        sources = ingest.resolve_inputs(list(paths))
+    except (ValueError, FileNotFoundError) as exc:
+        _fail(ui, str(exc))
+        return
+
+    if not sources:
+        _fail(ui, "未匹配到任何日志文件")
+        return
+
+    ruleset = _build_ruleset(
+        ui,
+        rule_paths=list(rule_paths or []),
+        builtin=builtin_rules,
+        include=[],
+        exclude=[],
+        enable=[],
+        packs=[],
+        tags=[],
+        min_severity=None,
+        aggressive=False,
+        min_entropy=None,
+    )
+    cfg = engine.ScanConfig(ruleset=ruleset, options=ScanOptions())
+    scan_res = engine.scan(sources, cfg, workers=workers)
+    audit_events = load_audit_events(sources)
+    blast_rep = analyze_blast_radius(scan_res.groups, audit_events, window_seconds=window_seconds)
+
+    if fmt == "json":
+        payload = blast_to_json(blast_rep)
+    elif fmt in ("md", "markdown"):
+        payload = blast_to_markdown(blast_rep)
+    else:
+        payload = report.to_sarif(scan_res, blast_report=blast_rep)
+
+    if output is None:
+        sys.stdout.write(payload if payload.endswith("\n") else payload + "\n")
+    else:
+        _write_output(ui, output, payload)
 
 
 # --------------------------------------------------------------------------------------
