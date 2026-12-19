@@ -37,8 +37,11 @@ from typing import BinaryIO
 
 __all__ = [
     "DEFAULT_CHUNK_SIZE",
+    "DEFAULT_MAX_COMPRESSION_RATIO",
+    "DEFAULT_MAX_DECOMPRESSED_BYTES",
     "STDIN_SENTINEL",
     "ByteRange",
+    "CompressionBombError",
     "SourceKind",
     "classify",
     "iter_lines_block",
@@ -52,12 +55,21 @@ __all__ = [
 #: 默认分块大小 4 MiB。扫描单块时常驻内存约为 2×块大小（原始字节 + 小写副本），
 #: 因此该默认值把「每进程数据缓冲」钉在 8 MiB 级别，与文件总大小完全无关。
 DEFAULT_CHUNK_SIZE = 4 * 1024 * 1024
+#: 压缩流默认最大解压字节数（2 GiB），防御压缩炸弹 OOM。
+DEFAULT_MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
+#: 压缩流默认最大膨胀比（200:1），仅在解压量超过 1 MiB 后启用，避免小文件误报。
+DEFAULT_MAX_COMPRESSION_RATIO = 200.0
+_MIN_RATIO_CHECK_BYTES = 1024 * 1024
 #: 规划区间时用于寻找行边界的小缓冲。
 _ALIGN_BUFFER = 64 * 1024
 #: 流式读取时未闭合行的容忍上限，超过则强制切块（防御无换行的畸形巨行）。
 _MAX_PENDING = 64 * 1024 * 1024
 #: CLI 中代表标准输入的路径。
 STDIN_SENTINEL = "-"
+
+
+class CompressionBombError(RuntimeError):
+    """压缩输入超过解压体积或膨胀比上限，触发防 OOM 熔断。"""
 
 _COMPRESSED_SUFFIXES = {".gz": "gzip", ".tgz": "gzip", ".bz2": "bz2", ".xz": "xz", ".lzma": "xz"}
 #: 遍历目录时默认纳入的日志文件后缀。
@@ -167,19 +179,24 @@ class _NonClosing(io.RawIOBase):
 def plan_ranges(
     path: str | os.PathLike[str],
     chunk_size: int = DEFAULT_CHUNK_SIZE,
+    *,
+    max_line_scan: int = _MAX_PENDING,
 ) -> list[ByteRange]:
     """把文件切成一组行边界对齐的字节区间。
 
     只做 ``seek`` + 少量小缓冲读来定位换行，**不会**读取文件全文，因此对 30GB
     文件同样是毫秒级操作。若某一行长于 ``chunk_size``，对应区间会自动放大到
-    容纳整行为止 —— 区间边界永远落在 ``\\n`` 之后，绝不会把一行劈成两半。
+    容纳整行为止；但若连续 ``max_line_scan`` 字节内仍无换行（无换行病态文件），
+    则强制截断，防止单块膨胀导致 OOM。
 
     Raises:
-        ValueError: ``chunk_size`` 非正。
+        ValueError: ``chunk_size`` 或 ``max_line_scan`` 非正。
         OSError: 文件不可读。
     """
     if chunk_size <= 0:
         raise ValueError("chunk_size 必须为正数")
+    if max_line_scan <= 0:
+        raise ValueError("max_line_scan 必须为正数")
 
     size = os.path.getsize(path)
     if size == 0:
@@ -191,26 +208,31 @@ def plan_ranges(
         index = 0
         while start < size:
             raw_target = start + chunk_size
-            target = size if raw_target >= size else _next_line_boundary(handle, raw_target, size)
+            if raw_target >= size:
+                target = size
+            else:
+                scan_limit = min(size, raw_target + max_line_scan)
+                target = _next_line_boundary(handle, raw_target, scan_limit)
             ranges.append(ByteRange(index=index, start=start, end=target))
             start = target
             index += 1
     return ranges
 
 
-def _next_line_boundary(handle: BinaryIO, position: int, size: int) -> int:
-    """返回 ``position`` 之后第一个换行符的下一个字节位置（找不到则返回 ``size``）。"""
+def _next_line_boundary(handle: BinaryIO, position: int, limit: int) -> int:
+    """返回 ``[position, limit)`` 内第一个换行符的下一个字节位置（找不到则返回 ``limit``）。"""
     handle.seek(position)
     scanned = position
-    while scanned < size:
-        buffer = handle.read(_ALIGN_BUFFER)
+    while scanned < limit:
+        to_read = min(_ALIGN_BUFFER, limit - scanned)
+        buffer = handle.read(to_read)
         if not buffer:
-            return size
+            return limit
         newline = buffer.find(b"\n")
         if newline >= 0:
             return scanned + newline + 1
         scanned += len(buffer)
-    return size
+    return limit
 
 
 # --------------------------------------------------------------------------------------
@@ -295,21 +317,42 @@ def iter_stream_blocks(
     block_size: int = DEFAULT_CHUNK_SIZE,
     *,
     max_pending: int = _MAX_PENDING,
+    max_decompressed_bytes: int | None = None,
+    max_compression_ratio: float | None = None,
+    compressed_size: int | None = None,
 ) -> Iterator[tuple[ByteRange, bytes]]:
     """把不可 seek 的流切成行对齐的字节块。
 
     常驻内存 = ``block_size + 未闭合行长度``。偏移量以**解压后**的字节数计算。
+    支持传入 ``max_decompressed_bytes`` 与 ``max_compression_ratio`` 防止压缩炸弹 OOM。
     """
     if block_size <= 0:
         raise ValueError("block_size 必须为正数")
 
     index = 0
     offset = 0
+    total_read = 0
     pending = b""
     while True:
         buffer = stream.read(block_size)
         if not buffer:
             break
+        total_read += len(buffer)
+        if max_decompressed_bytes is not None and total_read > max_decompressed_bytes:
+            raise CompressionBombError(
+                f"解压体积超过上限 ({total_read} > {max_decompressed_bytes} bytes)"
+            )
+        if (
+            max_compression_ratio is not None
+            and compressed_size is not None
+            and compressed_size > 0
+            and total_read >= _MIN_RATIO_CHECK_BYTES
+        ):
+            ratio = total_read / compressed_size
+            if ratio > max_compression_ratio:
+                raise CompressionBombError(
+                    f"压缩膨胀比异常 ({ratio:.1f}x > {max_compression_ratio:.1f}x)"
+                )
         pending += buffer
         newline = pending.rfind(b"\n")
         if newline == -1:

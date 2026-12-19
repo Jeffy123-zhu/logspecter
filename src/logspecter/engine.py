@@ -22,7 +22,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wai
 from dataclasses import dataclass, field
 from typing import Any
 
-from logspecter import ingest, sysinfo
+from logspecter import cloud, ingest, sysinfo
 from logspecter.findings import Finding, FindingGroup, Severity
 from logspecter.ingest import SourceKind
 from logspecter.rules import RuleSet
@@ -42,6 +42,8 @@ __all__ = [
 MAX_SAMPLES_PER_GROUP = 5
 #: 默认最多保留多少条原始命中，超出后停止累积（防御「整个文件都是密钥」的极端输入）。
 DEFAULT_MAX_FINDINGS = 200_000
+#: 聚合后默认最多保留多少个唯一指纹分组，防止高基数噪声耗尽主进程内存。
+DEFAULT_MAX_GROUPS = 50_000
 
 
 @dataclass(slots=True, frozen=True)
@@ -54,6 +56,11 @@ class ScanConfig:
     #: ``mmap``（默认，靠映射窗口控内存）或 ``buffered``（固定缓冲，极限省内存）。
     reader: str = "mmap"
     max_findings: int = DEFAULT_MAX_FINDINGS
+    max_groups: int = DEFAULT_MAX_GROUPS
+    max_decompressed_bytes: int = ingest.DEFAULT_MAX_DECOMPRESSED_BYTES
+    max_compression_ratio: float = ingest.DEFAULT_MAX_COMPRESSION_RATIO
+    #: 跨进程传递的本地插件文件路径（worker 初始化时加载 SchemaExtractorPlugin）。
+    plugin_paths: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)
@@ -162,10 +169,22 @@ _WORKER_SCANNER: Scanner | None = None
 _WORKER_CONFIG: ScanConfig | None = None
 
 
+def _activate_schema_plugins(registry: Any) -> None:
+    for ext in registry.schema_extractors:
+        cloud.register_schema_extractor(ext.schema_name, ext.matches, ext.extract)
+
+
 def _init_worker(config: ScanConfig) -> None:
     """worker 进程初始化：每个进程只编译一次规则，随后常驻复用。"""
     global _WORKER_SCANNER, _WORKER_CONFIG
     _WORKER_CONFIG = config
+    if config.plugin_paths:
+        from logspecter.sdk import PluginRegistry
+
+        reg = PluginRegistry(strict=False)
+        for p in config.plugin_paths:
+            reg.load_file(p)
+        _activate_schema_plugins(reg)
     _WORKER_SCANNER = Scanner(config.ruleset, config.options)
 
 
@@ -251,6 +270,7 @@ def scan(
     *,
     workers: int | None = None,
     progress: ProgressCallback | None = None,
+    registry: Any | None = None,
 ) -> ScanResult:
     """执行扫描。
 
@@ -259,6 +279,8 @@ def scan(
         config: 规则集与检测选项。
         workers: 进程数。``None`` 表示自动（CPU 核数，上限 8），``1`` 表示单进程。
         progress: 进度回调 ``(已扫描字节, 总字节或 None, 当前文件)``。
+        registry: 可选的 :class:`~logspecter.sdk.PluginRegistry`，用于挂载自定义
+            Schema 抽取器与后置校验插件。
 
     Returns:
         :class:`ScanResult`
@@ -266,6 +288,9 @@ def scan(
     if workers is None:
         workers = min(8, sysinfo.cpu_count())
     workers = max(1, workers)
+
+    if registry is not None:
+        _activate_schema_plugins(registry)
 
     total_bytes = _estimate_total_bytes(paths)
     stats = ScanStats(workers=workers)
@@ -313,7 +338,12 @@ def scan(
     stats.peak_rss_main = sysinfo.peak_rss()
 
     findings = _resolve_absolute_lines(per_source_findings, per_source_chunks)
-    result.groups = group_findings(findings)
+    if registry is not None:
+        findings, plugin_errors = registry.apply_validators(findings)
+        result.errors.extend(plugin_errors)
+    result.groups = group_findings(findings, max_groups=config.max_groups)
+    if config.max_groups > 0 and len(result.groups) >= config.max_groups:
+        stats.truncated = True
     return result
 
 
@@ -333,17 +363,45 @@ def _estimate_total_bytes(paths: Sequence[str]) -> int | None:
 def _iter_tasks_for_source(
     source: str, config: ScanConfig
 ) -> Iterator[tuple[str, tuple[Any, ...]]]:
-    """为单个输入源生成任务。``kind`` 为 ``range`` 或 ``block``。"""
+    """为单个输入源生成任务。``kind`` 为 ``range`` / ``block`` / ``error``。"""
     kind = ingest.classify(source)
     if kind is SourceKind.SEEKABLE:
-        for byte_range in ingest.plan_ranges(source, config.chunk_size):
-            yield "range", (source, byte_range.start, byte_range.end, byte_range.index)
+        try:
+            for byte_range in ingest.plan_ranges(source, config.chunk_size):
+                yield "range", (source, byte_range.start, byte_range.end, byte_range.index)
+        except Exception as exc:
+            yield "error", (source, f"{type(exc).__name__}: {exc}", -1)
         return
 
-    stream = ingest.open_binary(source)
+    compressed_size: int | None = None
+    if kind is SourceKind.COMPRESSED:
+        try:
+            compressed_size = os.path.getsize(source)
+        except OSError:
+            compressed_size = None
+
     try:
-        for byte_range, block in ingest.iter_stream_blocks(stream, config.chunk_size):
+        stream = ingest.open_binary(source)
+    except Exception as exc:
+        yield "error", (source, f"{type(exc).__name__}: {exc}", -1)
+        return
+
+    try:
+        block_iter = ingest.iter_stream_blocks(
+            stream,
+            config.chunk_size,
+            max_decompressed_bytes=(
+                config.max_decompressed_bytes if kind is SourceKind.COMPRESSED else None
+            ),
+            max_compression_ratio=(
+                config.max_compression_ratio if kind is SourceKind.COMPRESSED else None
+            ),
+            compressed_size=compressed_size,
+        )
+        for byte_range, block in block_iter:
             yield "block", (source, block, byte_range.start, byte_range.index)
+    except Exception as exc:
+        yield "error", (source, f"{type(exc).__name__}: {exc}", -1)
     finally:
         stream.close()
 
@@ -354,6 +412,10 @@ def _run_serial(
     """单进程路径：不启动子进程，便于调试、测试与小文件场景。"""
     for source in paths:
         for kind, task in _iter_tasks_for_source(source, config):
+            if kind == "error":
+                _src, message, index = task
+                yield ChunkResult(source=_src, chunk_index=index, error=message)
+                continue
             scanner.counters = ScanCounters()
             try:
                 if kind == "range":
@@ -400,6 +462,10 @@ def _run_parallel(paths: Sequence[str], config: ScanConfig, workers: int) -> Ite
         pending: set[Future[ChunkResult]] = set()
         for source in paths:
             for kind, task in _iter_tasks_for_source(source, config):
+                if kind == "error":
+                    _src, message, index = task
+                    yield ChunkResult(source=_src, chunk_index=index, error=message)
+                    continue
                 func = _worker_scan_range if kind == "range" else _worker_scan_block
                 pending.add(pool.submit(func, task))  # type: ignore[arg-type]
                 # 有界窗口：压缩流/stdin 场景下防止把整个文件读进任务队列。
@@ -440,17 +506,23 @@ def _resolve_absolute_lines(
     return resolved
 
 
-def group_findings(findings: Iterable[Finding]) -> list[FindingGroup]:
+def group_findings(
+    findings: Iterable[Finding],
+    *,
+    max_groups: int | None = None,
+) -> list[FindingGroup]:
     """按指纹聚合命中。
 
     同一把密钥在日志里出现十万次也只呈现为一条，附带出现次数与若干定位样本，
-    这是让报告在真实生产日志上依然可读的前提。
+    这是让报告在真实生产日志上依然可读的前提。``max_groups`` 为主进程内存上界。
     """
     groups: dict[str, FindingGroup] = {}
     for finding in findings:
         key = finding.fingerprint
         group = groups.get(key)
         if group is None:
+            if max_groups is not None and max_groups > 0 and len(groups) >= max_groups:
+                continue
             group = FindingGroup(representative=finding)
             group.sources.add(finding.source)
             if finding.json_path:

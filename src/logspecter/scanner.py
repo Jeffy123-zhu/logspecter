@@ -35,7 +35,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from logspecter import cloud, entropy, structured
+from logspecter import cloud, entropy, redos, structured
 from logspecter.decode import decode_base64_text
 from logspecter.findings import Confidence, Finding
 from logspecter.prefilter import LiteralPrefilter, ScreenTree, trie_pattern
@@ -84,6 +84,10 @@ class ScanOptions:
     decode_base64: bool = False
     #: 单层 Base64 解码的字节上限。
     max_decode_bytes: int = 64 * 1024
+    #: 单个候选密钥的字节上限（防巨型 payload 拖慢熵校验与内存拷贝）。
+    max_candidate_bytes: int = 8192
+    #: 编译期若检测到高风险 ReDoS 正则是否直接拒绝（``rules validate --strict-redos`` 等场景）。
+    reject_unsafe_regex: bool = False
 
 
 @dataclass(slots=True)
@@ -192,6 +196,15 @@ class Scanner:
 
         for compiled in ruleset.compile():
             rule = compiled.rule
+            if self.options.reject_unsafe_regex:
+                flags = (re.IGNORECASE if rule.ignore_case else 0) | (
+                    re.MULTILINE if rule.multiline else 0
+                )
+                report = redos.audit_regex(rule.pattern, flags=flags)
+                if not report.safe:
+                    raise ValueError(
+                        f"规则 {rule.id!r} 未通过 ReDoS 安全审计: {'; '.join(report.issues)}"
+                    )
             # require_keyword 规则的关键词必然出现在同一行，可当作合法预筛条件，
             # 这让 generic-hex-secret 这类无字面量特征的规则也能进入筛选树。
             extra = rule.keywords if rule.require_keyword else ()
@@ -454,6 +467,9 @@ class Scanner:
             secret_bytes, offset = entry.compiled.extract(match)
             if not secret_bytes:
                 continue
+            if len(secret_bytes) > options.max_candidate_bytes:
+                counters.suppressed_reasons["candidate-too-long"] += 1
+                continue
             counters.regex_candidates += 1
 
             if entry.compiled.exclude is not None and entry.compiled.exclude.search(secret_bytes):
@@ -575,8 +591,10 @@ class Scanner:
             if match is None:
                 return
             index = match.start()
+            newline_pos = lowered.find(_NEWLINE, index)
+            next_pos = total if newline_pos < 0 else newline_pos + 1
             line_start, line_end = _line_bounds(lowered, index, total, self.options.max_line_bytes)
-            position = line_end + 1
+            position = max(position + 1, next_pos)
             if line_start >= line_end:
                 continue
 

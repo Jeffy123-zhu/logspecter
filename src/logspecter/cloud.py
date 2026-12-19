@@ -18,7 +18,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-__all__ = ["SCHEMA_DETECTORS", "detect_schema", "extract_context"]
+__all__ = [
+    "SCHEMA_DETECTORS",
+    "clear_custom_schema_extractors",
+    "detect_schema",
+    "extract_context",
+    "register_schema_extractor",
+]
 
 _MAX_VALUE_LEN = 160
 
@@ -348,11 +354,41 @@ SCHEMA_DETECTORS: tuple[
 )
 
 
+#: 通过 Plugin SDK 动态注册的自定义 Schema 抽取器（优先级高于内置，后注册优先）。
+_CUSTOM_DETECTORS: list[
+    tuple[str, Callable[[Mapping[str, Any]], bool], Callable[[Mapping[str, Any]], dict[str, str]]]
+] = []
+
+
+def register_schema_extractor(
+    name: str,
+    predicate: Callable[[Mapping[str, Any]], bool],
+    extractor: Callable[[Mapping[str, Any]], dict[str, str]],
+) -> None:
+    """注册自定义日志 Schema 抽取器（供 Plugin SDK 调用）。"""
+    _CUSTOM_DETECTORS[:] = [item for item in _CUSTOM_DETECTORS if item[0] != name]
+    _CUSTOM_DETECTORS.insert(0, (name, predicate, extractor))
+
+
+def clear_custom_schema_extractors() -> None:
+    """清空所有通过 SDK 注册的自定义 Schema 抽取器。"""
+    _CUSTOM_DETECTORS.clear()
+
+
+def _all_detectors() -> tuple[
+    tuple[str, Callable[[Mapping[str, Any]], bool], Callable[[Mapping[str, Any]], dict[str, str]]],
+    ...,
+]:
+    if not _CUSTOM_DETECTORS:
+        return SCHEMA_DETECTORS
+    return (*_CUSTOM_DETECTORS, *SCHEMA_DETECTORS)
+
+
 def detect_schema(record: Any) -> str:
     """返回记录所属的 Schema 名称；无法识别时返回 ``generic-json``。"""
     if not isinstance(record, Mapping):
         return "unknown"
-    for name, predicate, _ in SCHEMA_DETECTORS:
+    for name, predicate, _ in _all_detectors():
         try:
             if predicate(record):
                 return name
@@ -368,7 +404,7 @@ def extract_context(record: Any) -> dict[str, str]:
     """
     if not isinstance(record, Mapping):
         return {}
-    for _, predicate, extractor in SCHEMA_DETECTORS:
+    for _, predicate, extractor in _all_detectors():
         try:
             if predicate(record):
                 return extractor(record)

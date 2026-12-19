@@ -226,8 +226,9 @@ def export(
     fmt: str,
     *,
     include_secret: bool = False,
+    registry: Any | None = None,
 ) -> str:
-    """按格式名导出。
+    """按格式名导出（支持内置格式与 Plugin SDK 自定义 ExporterPlugin）。
 
     Raises:
         ValueError: 格式名未知。
@@ -239,6 +240,10 @@ def export(
         return to_csv(result, include_secret=include_secret)
     if normalized == "sarif":
         return to_sarif(result, include_secret=include_secret)
+    if registry is not None:
+        plugin = registry.get_exporter(normalized)
+        if plugin is not None:
+            return plugin.render(result, include_secret=include_secret)
     raise ValueError(f"未知导出格式 {fmt!r}，可选: {', '.join(REPORT_FORMATS)}")
 
 

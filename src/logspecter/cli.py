@@ -19,7 +19,10 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import enum
+import os
+import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -35,13 +38,13 @@ from rich.progress import (
     TransferSpeedColumn,
 )
 
-from logspecter import __version__, engine, ingest, report
+from logspecter import __version__, engine, ingest, redos, report
 from logspecter import redact as redact_mod
 from logspecter.baseline import Baseline, BaselineError
 from logspecter.findings import Severity
-from logspecter.ingest import SourceKind
-from logspecter.rules import RuleSyntaxError, load_ruleset
+from logspecter.rules import RuleSet, RuleSyntaxError, load_ruleset
 from logspecter.scanner import ScanOptions
+from logspecter.sdk import PluginLoadError, PluginRegistry
 from logspecter.structured import JSON_BACKEND
 from logspecter.sysinfo import cpu_count, format_bytes
 
@@ -54,6 +57,8 @@ app = typer.Typer(
 )
 rules_app = typer.Typer(help="规则库查看与校验。", no_args_is_help=True)
 app.add_typer(rules_app, name="rules")
+plugins_app = typer.Typer(help="插件 SDK 发现、列表与契约校验。", no_args_is_help=True)
+app.add_typer(plugins_app, name="plugins")
 
 
 def _version_callback(value: bool) -> None:
@@ -177,12 +182,19 @@ def _build_ruleset(
     min_severity: Severity | None,
     aggressive: bool,
     min_entropy: float | None,
+    extra_rules: list | None = None,
 ):
-    try:
-        ruleset = load_ruleset(rule_paths, include_builtin=builtin)
-    except RuleSyntaxError as exc:
-        _fail(console, str(exc))
-        raise  # pragma: no cover - _fail 已抛出
+    if not rule_paths and not builtin and extra_rules:
+        ruleset = RuleSet(rules=tuple(extra_rules))
+    else:
+        try:
+            ruleset = load_ruleset(rule_paths, include_builtin=builtin)
+        except RuleSyntaxError as exc:
+            _fail(console, str(exc))
+            raise  # pragma: no cover - _fail 已抛出
+
+        if extra_rules:
+            ruleset = RuleSet(rules=ruleset.rules + tuple(extra_rules))
 
     ruleset = ruleset.select(
         include=include,
@@ -261,11 +273,17 @@ def scan(
         help="解码单层 Base64 / Base64URL 可打印文本并扫描其中的凭据。",
     ),
     max_line_bytes: str = typer.Option("256k", "--max-line-bytes", help="单行扫描字节上限。"),
-    output_format: OutputFormat = typer.Option(
-        OutputFormat.TABLE, "--format", "-f", help="输出格式。"
+    output_format: str = typer.Option(
+        OutputFormat.TABLE.value, "--format", "-f", help="输出格式（table/json/csv/sarif 或插件自定义格式）。"
     ),
     output: str | None = typer.Option(
         None, "--output", "-o", help="报告写入文件；省略则写标准输出。"
+    ),
+    plugin_paths: list[str] | None = typer.Option(
+        None, "--plugin", help="加载本地 Python 插件文件（可重复）。"
+    ),
+    strict_plugins: bool = typer.Option(
+        False, "--strict-plugins", help="插件加载或运行异常时立即失败退出。"
     ),
     show_secrets: bool = typer.Option(
         False, "--show-secrets", help="输出凭据明文（默认脱敏，请谨慎使用）。"
@@ -288,10 +306,35 @@ def scan(
         False, "--all-files", help="遍历目录时纳入所有文件（默认只看常见日志后缀）。"
     ),
 ) -> None:
+    fmt_normalized = output_format.strip().lower()
     # 报告走 stdout 时，所有交互信息必须走 stderr，否则会污染管道输出。
-    to_stdout = output is None and output_format is not OutputFormat.TABLE
+    to_stdout = output is None and fmt_normalized != OutputFormat.TABLE.value
     ui = Console(stderr=to_stdout, highlight=False, soft_wrap=False)
     out_console = Console(highlight=False)
+
+    registry: PluginRegistry | None = None
+    loaded_plugin_paths = tuple(str(Path(p).expanduser().resolve()) for p in (plugin_paths or []))
+    if loaded_plugin_paths or strict_plugins:
+        registry = PluginRegistry(strict=strict_plugins)
+        try:
+            registry.load_entrypoints()
+            for p_path in loaded_plugin_paths:
+                registry.load_file(p_path)
+        except PluginLoadError as exc:
+            _fail(ui, f"插件加载失败: {exc}")
+            return
+    else:
+        # 自动探测 entry_points（若有已安装插件则启用）
+        probe_registry = PluginRegistry(strict=False)
+        if probe_registry.load_entrypoints():
+            registry = probe_registry
+
+    allowed_formats = {f.value for f in OutputFormat}
+    if registry is not None:
+        allowed_formats |= set(registry.exporters)
+    if fmt_normalized not in allowed_formats:
+        _fail(ui, f"未知输出格式 {output_format!r}，可选: {', '.join(sorted(allowed_formats))}")
+        return
 
     try:
         chunk_bytes = parse_size(chunk_size)
@@ -323,6 +366,14 @@ def scan(
     severity_floor = (
         None if min_severity in (None, FailOn.NONE) else Severity.parse(min_severity.value)  # type: ignore[union-attr]
     )
+    plugin_rules = []
+    if registry is not None:
+        try:
+            plugin_rules = registry.collect_rules()
+        except PluginLoadError as exc:
+            _fail(ui, str(exc))
+            return
+
     ruleset = _build_ruleset(
         ui,
         rule_paths=list(rule_paths or []),
@@ -335,6 +386,7 @@ def scan(
         min_severity=severity_floor,
         aggressive=aggressive,
         min_entropy=min_entropy,
+        extra_rules=plugin_rules,
     )
 
     loaded_baseline: Baseline | None = None
@@ -357,6 +409,7 @@ def scan(
         options=options,
         chunk_size=chunk_bytes,
         reader=reader.value,
+        plugin_paths=loaded_plugin_paths,
     )
 
     if not quiet:
@@ -366,7 +419,9 @@ def scan(
         )
 
     show_progress = progress_bar and not quiet and ui.is_terminal
-    result = _run_scan(ui, sources, config, workers, show_progress)
+    result = _run_scan(ui, sources, config, workers, show_progress, registry=registry)
+    if registry is not None and registry.errors:
+        result.errors.extend(registry.errors)
 
     if loaded_baseline is not None:
         result.groups, suppressed = loaded_baseline.apply(result.groups)
@@ -384,7 +439,7 @@ def scan(
             ui.print(f"[green]已写入基线[/] {written}（{len(result.groups)} 条指纹）")
 
     # ---- 输出 ----
-    if output_format is OutputFormat.TABLE:
+    if fmt_normalized == OutputFormat.TABLE.value:
         if output is None:
             target = out_console
         else:
@@ -402,7 +457,9 @@ def scan(
         if output is not None:
             _write_output(ui, output, target.export_text())
     else:
-        payload = report.export(result, output_format.value, include_secret=show_secrets)
+        payload = report.export(
+            result, fmt_normalized, include_secret=show_secrets, registry=registry
+        )
         if output is None:
             sys.stdout.write(payload if payload.endswith("\n") else payload + "\n")
         else:
@@ -422,9 +479,11 @@ def _run_scan(
     config: engine.ScanConfig,
     workers: int | None,
     show_progress: bool,
+    *,
+    registry: PluginRegistry | None = None,
 ) -> engine.ScanResult:
     if not show_progress:
-        return engine.scan(sources, config, workers=workers)
+        return engine.scan(sources, config, workers=workers, registry=registry)
 
     with Progress(
         SpinnerColumn(),
@@ -446,7 +505,9 @@ def _run_scan(
                 description=f"扫描 {Path(source).name if source != '-' else 'stdin'}",
             )
 
-        return engine.scan(sources, config, workers=workers, progress=on_progress)
+        return engine.scan(
+            sources, config, workers=workers, progress=on_progress, registry=registry
+        )
 
 
 class _NullWriter:
@@ -490,12 +551,14 @@ def _exit_code(result: engine.ScanResult, fail_on: FailOn) -> int:
 # --------------------------------------------------------------------------------------
 
 
-@app.command(help="将日志文件中的敏感凭据脱敏并写入输出目录（当前仅支持普通文件）。")
+@app.command(
+    help="将日志中的敏感凭据脱敏并写入输出目录（支持文件、目录、gzip/bz2/xz 压缩包与标准输入）。"
+)
 def redact(
     paths: list[str] | None = typer.Argument(
         None,
         metavar="INPUT...",
-        help="待脱敏的日志文件或目录（暂不支持压缩包与标准输入）。",
+        help="待脱敏的日志文件、目录或压缩包；传 - 从标准输入读取。压缩输入解压后输出明文。",
     ),
     output_dir: Path = typer.Option(
         ...,
@@ -573,18 +636,9 @@ def redact(
     if not raw_paths:
         _fail(
             console,
-            "未指定输入文件（暂不支持标准输入，compressed and stream inputs are not supported yet）",
+            "未指定输入（no input given）；传文件/目录，或用 - 从标准输入读取",
         )
         return
-
-    for raw in raw_paths:
-        kind = ingest.classify(raw)
-        if kind is not SourceKind.SEEKABLE:
-            _fail(
-                console,
-                f"暂不支持压缩包或流式输入 (compressed and stream inputs are not supported yet): {raw}",
-            )
-            return
 
     try:
         sources = ingest.resolve_inputs(raw_paths, recursive=recursive, follow_all=all_files)
@@ -595,13 +649,29 @@ def redact(
         _fail(console, "输入路径下没有匹配到任何文件（可尝试 --all-files）")
         return
 
-    for src in sources:
-        if ingest.classify(src) is not SourceKind.SEEKABLE:
-            _fail(
-                console,
-                f"暂不支持压缩包或流式输入 (compressed and stream inputs are not supported yet): {src}",
-            )
+    # 标准输入只能读一次：先落盘成临时文件，后面扫描与脱敏都从它读，
+    # 否则扫描阶段会把 stdin 消费干净，脱敏阶段只能拿到空流。
+    stdin_spool: Path | None = None
+    if ingest.STDIN_SENTINEL in sources:
+        try:
+            fd, spool_name = tempfile.mkstemp(prefix="logspecter-stdin-", suffix=".log")
+            os.close(fd)
+            stdin_spool = Path(spool_name)
+            buffer = getattr(sys.stdin, "buffer", None) or sys.stdin
+            with open(stdin_spool, "wb") as spool_handle:
+                shutil.copyfileobj(buffer, spool_handle)
+        except OSError as exc:
+            _fail(console, f"无法缓存标准输入: {exc}")
             return
+        sources = [str(stdin_spool) if s == ingest.STDIN_SENTINEL else s for s in sources]
+        # 无论后续在哪条分支返回，临时文件都要清掉
+        import atexit
+
+        def _drop_spool() -> None:
+            with contextlib.suppress(OSError):
+                stdin_spool.unlink()  # type: ignore[union-attr]
+
+        atexit.register(_drop_spool)
 
     out_dir = Path(output_dir).expanduser()
     if out_dir.exists() and not out_dir.is_dir():
@@ -613,8 +683,12 @@ def redact(
     plan: list[tuple[str, Path]] = []
 
     for src in sources:
-        src_path = Path(src).expanduser()
-        dest_path = out_dir / src_path.name
+        # 压缩输入解压后输出明文，文件名去掉 .gz/.bz2/.xz；stdin 统一记为 stdin.log
+        if stdin_spool is not None and Path(src) == stdin_spool:
+            dest_name = "stdin.log"
+        else:
+            dest_name = redact_mod.redacted_output_name(src)
+        dest_path = out_dir / dest_name
         dest_resolved = dest_path.resolve()
         if dest_resolved in input_resolved:
             _fail(
@@ -688,7 +762,7 @@ def redact(
     total_replacements = 0
     for src, dest_path in plan:
         try:
-            count = redact_mod.redact_file(src, dest_path, secrets_by_source.get(src, set()))
+            count = redact_mod.redact_source(src, dest_path, secrets_by_source.get(src, set()))
         except OSError as exc:
             _fail(console, f"写入脱敏文件失败 ({dest_path}): {exc}")
             return
@@ -791,11 +865,14 @@ def rules_show(
         console.print(f"  参考      {escape(ref)}")
 
 
-@rules_app.command("validate", help="校验自定义规则文件是否合法，并检查预筛健全性。")
+@rules_app.command("validate", help="校验自定义规则文件是否合法，并检查预筛与 ReDoS 安全性。")
 def rules_validate(
     rule_paths: list[str] = typer.Argument(..., help="待校验的 YAML 文件或目录。"),
     builtin_rules: bool = typer.Option(
         False, "--builtin-rules/--no-builtin-rules", help="是否一并加载内置规则。"
+    ),
+    strict_redos: bool = typer.Option(
+        False, "--strict-redos", help="存在高回溯风险 ReDoS 正则时以退出码 1 失败。"
     ),
 ) -> None:
     console = Console(highlight=False)
@@ -805,8 +882,10 @@ def rules_validate(
         _fail(console, str(exc))
         return
 
+    flagged_redos = redos.audit_rules(ruleset)
     console.print(
-        f"[green]通过[/] 共 {len(ruleset)} 条规则，启用 {len(ruleset.enabled_rules())} 条"
+        f"[green]语法通过[/] 共 {len(ruleset)} 条规则，启用 {len(ruleset.enabled_rules())} 条"
+        + (f"，[yellow]ReDoS 告警 {len(flagged_redos)} 条[/]" if flagged_redos else "，ReDoS 审计通过")
     )
     for rule in ruleset:
         from logspecter.prefilter import LiteralPrefilter
@@ -822,6 +901,77 @@ def rules_validate(
             else "[yellow]全量扫描（每行都会执行正则）[/]"
         )
         console.print(f"  {rule.id:44s} {marker}")
+        if rule.id in flagged_redos:
+            rep = flagged_redos[rule.id]
+            console.print(
+                f"    [red]ReDoS risk={rep.risk_score}[/] {escape('; '.join(rep.issues))}"
+            )
+
+    if strict_redos and flagged_redos:
+        raise typer.Exit(EXIT_FINDINGS)
+
+
+# --------------------------------------------------------------------------------------
+# plugins
+# --------------------------------------------------------------------------------------
+
+
+@plugins_app.command("list", help="列出已发现与加载的插件。")
+def plugins_list(
+    plugin_paths: list[str] | None = typer.Option(
+        None, "--plugin", help="附加本地 Python 插件文件（可重复）。"
+    ),
+) -> None:
+    console = Console(highlight=False)
+    registry = PluginRegistry(strict=False)
+    registry.load_entrypoints()
+    for p_path in plugin_paths or []:
+        try:
+            registry.load_file(p_path)
+        except PluginLoadError as exc:
+            _fail(console, str(exc))
+            return
+
+    rows = registry.describe()
+    if not rows:
+        console.print("未加载任何插件（可通过 --plugin <file.py> 或 entry_points 接入）。")
+        return
+    for row in rows:
+        kinds = ", ".join(row["kinds"])
+        console.print(
+            f"  [bold]{escape(row['name'])}[/] v{escape(row['version'])} "
+            f"[dim](api v{row['api_version']})[/]  [{escape(kinds)}]  {escape(row['description'])}"
+        )
+
+
+@plugins_app.command("check", help="严格校验插件协议、API 版本及所提供规则的 ReDoS 安全性。")
+def plugins_check(
+    plugin_paths: list[str] | None = typer.Option(
+        None, "--plugin", help="待校验的本地 Python 插件文件（可重复）。"
+    ),
+    strict_redos: bool = typer.Option(
+        True, "--strict-redos/--no-strict-redos", help="对插件提供的规则执行 ReDoS 静态审计。"
+    ),
+) -> None:
+    console = Console(highlight=False)
+    registry = PluginRegistry(strict=True)
+    try:
+        registry.load_entrypoints()
+        for p_path in plugin_paths or []:
+            registry.load_file(p_path)
+        plugin_rules = registry.collect_rules()
+    except PluginLoadError as exc:
+        _fail(console, str(exc))
+        return
+
+    flagged = redos.audit_rules(plugin_rules) if strict_redos else {}
+    console.print(
+        f"[green]插件契约通过[/] 共 {len(registry.describe())} 个插件，提供 {len(plugin_rules)} 条规则"
+    )
+    if flagged:
+        for rid, rep in flagged.items():
+            console.print(f"  [red]ReDoS[/] {escape(rid)} (risk={rep.risk_score}): {escape('; '.join(rep.issues))}")
+        raise typer.Exit(EXIT_FINDINGS)
 
 
 # --------------------------------------------------------------------------------------
@@ -978,6 +1128,45 @@ def benchmark(
                 log_path.unlink()
 
 
+@app.command(help="启动 LogSpecter Platform Web 控制台（Planner + Workers + 双图研判）。")
+def serve(
+    host: str = typer.Option("127.0.0.1", "--host", help="监听地址。"),
+    port: int = typer.Option(8000, "--port", min=1, max=65535, help="监听端口。"),
+    db_path: Path | None = typer.Option(
+        None, "--db-path", help="SQLite 数据库文件路径（默认 ~/.logspecter/platform.db）。"
+    ),
+) -> None:
+    console = Console(highlight=False)
+    try:
+        import uvicorn
+
+        from logspecter.platform.server import create_app, resolve_platform_token
+    except ImportError as exc:  # pragma: no cover
+        _fail(
+            console,
+            f"缺少平台可选依赖（{exc}），请运行: pip install 'logspecter[platform]'",
+        )
+        return
+
+    resolved_db = Path(db_path) if db_path else None
+    platform_token = resolve_platform_token(resolved_db)
+    app_instance = create_app(
+        db_path=str(resolved_db) if resolved_db else None, token=platform_token
+    )
+    console.print(
+        f"[bold cyan]LogSpecter Platform[/] v{__version__} listening on "
+        f"[underline]http://{host}:{port}[/]"
+    )
+    console.print(
+        f"[bold yellow]Platform token[/]: [bold]{platform_token}[/]\n"
+        "  Open the URL and sign in with this token, or send "
+        "[cyan]Authorization: Bearer <token>[/].\n"
+        "  Override with [cyan]LOGSPECTER_PLATFORM_TOKEN[/]; the value is persisted next to "
+        "the database as [cyan]<db>.token[/]."
+    )
+    uvicorn.run(app_instance, host=host, port=port, log_level="info")
+
+
 @app.command(help="显示版本与运行环境信息。")
 def version() -> None:
     console = Console(highlight=False)
@@ -992,8 +1181,80 @@ def version() -> None:
         console.print(f"[red]规则加载失败[/] {exc}")
 
 
+@app.command(
+    name="batch-recon",
+    help=(
+        "批量根域枚举：subfinder → dnsx（先剔除 NXDOMAIN，这是最大提速点）→ httpx "
+        "→ 写入资产库（含通配 catch-all 折叠）。"
+    ),
+)
+def batch_recon(
+    domains: str = typer.Option(
+        ..., "--domains", "-d", help="根域列表文件，一行一个；或逗号分隔的域名串"
+    ),
+    workdir: str = typer.Option("./batch-out", "--workdir", "-w", help="中间文件目录"),
+    db_path: str = typer.Option("", "--db", help="平台数据库路径（给出才会导入）"),
+    engagement: str = typer.Option("", "--engagement", "-e", help="导入用的 engagement id"),
+    apply: bool = typer.Option(False, "--apply", help="真正写库；不加则只演练"),
+    threads: int = typer.Option(150, "--threads", help="httpx 并发"),
+    rate_limit: int = typer.Option(600, "--rate-limit", help="httpx 每秒请求上限"),
+    timeout: int = typer.Option(6, "--timeout", help="httpx 单请求超时（秒）"),
+    match_codes: str = typer.Option(
+        "200,201,202,204,301,302,307,401,403,405,500",
+        "--match-codes",
+        help="只保留这些响应码；砍掉 404 长尾能大幅压缩输出",
+    ),
+    skip_subfinder: bool = typer.Option(
+        False, "--skip-subfinder", help="复用已存在的 subs.txt，跳过枚举"
+    ),
+) -> None:
+    from logspecter import batch as batch_mod
+
+    console = Console(highlight=False)
+    src = Path(domains)
+    if src.is_file():
+        roots = [
+            line.strip()
+            for line in src.read_text(encoding="utf-8", errors="replace").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+    else:
+        roots = [p.strip() for p in domains.split(",") if p.strip()]
+    if not roots:
+        console.print("[red]没有可用的根域[/]")
+        raise typer.Exit(code=2)
+
+    resolved_db = Path(db_path) if db_path else None
+    if resolved_db is not None and not engagement:
+        console.print("[yellow]给了 --db 但没有 --engagement，将只采集不导入[/]")
+
+    result = batch_mod.run_batch(
+        roots,
+        Path(workdir),
+        db_path=resolved_db,
+        engagement_id=engagement,
+        apply=apply,
+        threads=threads,
+        rate_limit=rate_limit,
+        timeout=timeout,
+        match_codes=match_codes,
+        skip_subfinder=skip_subfinder,
+    )
+    console.print(
+        f"[green]完成[/] roots={result['roots']} subs={result['subdomains']} "
+        f"resolvable={result['resolvable']} live={result['live']}"
+    )
+    console.print(f"中间文件: {result['workdir']}")
+
+
 def main() -> None:
     """控制台入口。"""
+    # Windows 传统控制台（cp936/cp1252/cp437 等）无法编码中文帮助文本与部分符号，
+    # Rich 会抛 UnicodeEncodeError 并以退出码 1 结束。统一把标准流切到 UTF-8 并容错，
+    # 使 --help 与含中文的输出在任何代码页下都能正常显示。
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     app()
 
 
