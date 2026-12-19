@@ -18,7 +18,10 @@ def platform_token(monkeypatch: pytest.MonkeyPatch) -> str:
     """固定平台 token，并让所有 TestClient 自动带上 Authorization 头。"""
     monkeypatch.setenv("LOGSPECTER_PLATFORM_TOKEN", TEST_PLATFORM_TOKEN)
 
-    from starlette.testclient import TestClient
+    try:
+        from starlette.testclient import TestClient
+    except ImportError:
+        return TEST_PLATFORM_TOKEN
 
     if not getattr(TestClient, "_logspecter_token_patched", False):
         original_init = TestClient.__init__
