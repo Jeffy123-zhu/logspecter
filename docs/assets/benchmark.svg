@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="250" viewBox="0 0 880 250" fill="none">
+  <defs>
+    <linearGradient id="bar-ls" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="bar-ls-f1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+  </defs>
+  <rect width="880" height="250" rx="14" fill="#0D1117" stroke="#30363D" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="36" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700">
+    Reproducible Benchmark: LogSpecter vs TruffleHog (seed=2026 · 48 secrets · 40 hard negatives)
+  </text>
+  <text x="28" y="56" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5">
+    Reproduce: python bench/compare_scanners.py --seed 2026 --workers 1 --format md
+  </text>
+
+  <!-- Left Panel: Scan Latency (Lower is Better) -->
+  <text x="28" y="92" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700">
+    Scan Time — lower is faster (8.1x faster)
+  </text>
+
+  <text x="28" y="122" fill="#E6EDF3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">LogSpecter 1.1.0</text>
+  <rect x="172" y="108" width="44" height="20" rx="5" fill="url(#bar-ls)"/>
+  <text x="226" y="122" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">0.148 s (32.1 MiB RSS)</text>
+
+  <text x="28" y="156" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">TruffleHog 3.100</text>
+  <rect x="172" y="142" width="236" height="20" rx="5" fill="#30363D"/>
+  <text x="418" y="156" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">1.193 s</text>
+
+  <!-- Right Panel: F1 Score (Higher is Better) -->
+  <line x1="486" y1="76" x2="486" y2="178" stroke="#21262D" stroke-width="1"/>
+  <text x="510" y="92" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700">
+    Detection F1 Score — higher is better
+  </text>
+
+  <text x="510" y="122" fill="#E6EDF3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">LogSpecter</text>
+  <rect x="604" y="108" width="180" height="20" rx="5" fill="url(#bar-ls-f1)"/>
+  <text x="794" y="122" fill="#7DD3FC" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">1.000</text>
+
+  <text x="510" y="156" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">TruffleHog</text>
+  <rect x="604" y="142" width="120" height="20" rx="5" fill="#30363D"/>
+  <text x="734" y="156" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">0.667</text>
+
+  <!-- Footer Strip -->
+  <line x1="28" y1="196" x2="852" y2="196" stroke="#21262D" stroke-width="1"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">
+    <text x="28" y="224" fill="#6EE7B7" font-weight="700">TP/FP/FN:</text>
+    <text x="102" y="224" fill="#E6EDF3">48 / 0 / 0 (LogSpecter)</text>
+    <text x="284" y="224" fill="#8B949E">vs 24 / 0 / 24 (TruffleHog)</text>
+    <text x="510" y="224" fill="#7DD3FC" font-weight="700">ReDoS Trap Latency:</text>
+    <text x="656" y="224" fill="#E6EDF3">45.7 ms (static AST guard)</text>
+  </g>
+</svg>

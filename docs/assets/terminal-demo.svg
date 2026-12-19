@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="365" viewBox="0 0 880 365" fill="none">
+  <rect width="880" height="365" rx="14" fill="#0D1117" stroke="#30363D" stroke-width="1.5"/>
+  <!-- Window Header -->
+  <path d="M0 14C0 6.268 6.268 0 14 0H866C873.732 0 880 6.268 880 14V38H0V14Z" fill="#161B22"/>
+  <line x1="0" y1="38" x2="880" y2="38" stroke="#30363D" stroke-width="1"/>
+  <circle cx="22" cy="19" r="6" fill="#FF5F56"/>
+  <circle cx="42" cy="19" r="6" fill="#FFBD2E"/>
+  <circle cx="62" cy="19" r="6" fill="#27C93F"/>
+  <text x="440" y="23" text-anchor="middle" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12">logspecter — Cloud Forensics &amp; Secret Detection</text>
+
+  <!-- Terminal Body -->
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">
+    <!-- Command 1: scan -->
+    <text x="24" y="68" fill="#34D399">$</text>
+    <text x="40" y="68" fill="#E6EDF3" font-weight="600">logspecter scan cloudtrail-2026-08-30.json.gz --stats</text>
+
+    <rect x="24" y="82" width="76" height="20" rx="4" fill="#9F1239"/>
+    <text x="62" y="96" text-anchor="middle" fill="#FFE4E6" font-size="11" font-weight="700">CRITICAL</text>
+    <text x="112" y="96" fill="#7DD3FC" font-weight="700">openai-api-key</text>
+    <text x="242" y="96" fill="#E6EDF3">AWS IAM User (Alice) -&gt; action: AssumeRole</text>
+
+    <text x="112" y="116" fill="#A5B4FC">-&gt; requestParameters.headers.Authorization</text>
+    <text x="112" y="136" fill="#8B949E">cloudtrail-2026-08-30.json.gz:81421 @byte 24118904   sk-p********kAyS (len=64)</text>
+    <text x="112" y="156" fill="#6EE7B7">conf 1.00 · H 5.19 · Peak RSS 34.8 MiB · 55.0 MiB/s (8 workers)</text>
+
+    <!-- Divider -->
+    <line x1="24" y1="176" x2="856" y2="176" stroke="#21262D" stroke-width="1"/>
+
+    <!-- Command 2: SpecterQL -->
+    <text x="24" y="202" fill="#34D399">$</text>
+    <text x="40" y="202" fill="#E6EDF3" font-weight="600">logspecter query</text>
+    <text x="174" y="202" fill="#FDE68A">'FIND findings WHERE severity &gt;= "high" | GROUP BY cloud.actor | LIMIT 2'</text>
+    <text x="24" y="224" fill="#8B949E">cloud.actor               count   max_severity   avg_entropy</text>
+    <text x="24" y="244" fill="#E6EDF3">AWS IAM User (Alice)          5   </text>
+    <text x="292" y="244" fill="#FB7185" font-weight="700">critical</text>
+    <text x="394" y="244" fill="#7DD3FC">5.19</text>
+    <text x="24" y="264" fill="#E6EDF3">K8s SA (prod/deployer)        2   </text>
+    <text x="292" y="264" fill="#FBBF24" font-weight="700">high</text>
+    <text x="394" y="264" fill="#7DD3FC">4.88</text>
+
+    <!-- Divider -->
+    <line x1="24" y1="282" x2="856" y2="282" stroke="#21262D" stroke-width="1"/>
+
+    <!-- Command 3: Blast-Radius -->
+    <text x="24" y="308" fill="#34D399">$</text>
+    <text x="40" y="308" fill="#E6EDF3" font-weight="600">logspecter blast-radius ./cloudtrail.jsonl --window 24h -f md</text>
+    <rect x="24" y="322" width="112" height="20" rx="4" fill="#9F1239"/>
+    <text x="80" y="336" text-anchor="middle" fill="#FFE4E6" font-size="11" font-weight="700">RISK 80 / 100</text>
+    <text x="148" y="336" fill="#E6EDF3">aws-access-key-id</text>
+    <text x="296" y="336" fill="#FBBF24">AssumeRole (+28)</text>
+    <text x="436" y="336" fill="#F472B6">GetSecretValue (+16)</text>
+    <text x="606" y="336" fill="#FB7185">Anomalous IP (+4)</text>
+  </g>
+</svg>

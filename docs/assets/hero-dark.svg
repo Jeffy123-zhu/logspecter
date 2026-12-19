@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="220" viewBox="0 0 880 220" fill="none">
+  <defs>
+    <linearGradient id="bg-dark" x1="0" y1="0" x2="880" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="80" y1="40" x2="320" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid-dark" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="880" height="220" rx="16" fill="url(#bg-dark)"/>
+  <rect width="880" height="220" rx="16" fill="url(#grid-dark)" opacity="0.55"/>
+  <rect x="0.75" y="0.75" width="878.5" height="218.5" rx="15.25" stroke="#1E293B" stroke-width="1.5"/>
+  <circle cx="150" cy="110" r="115" fill="url(#glow)"/>
+
+  <!-- Emblem: Spectral Prism + Log Stream Bars -->
+  <g transform="translate(86, 52)">
+    <rect x="0" y="0" width="116" height="116" rx="24" fill="#0F172A" stroke="url(#accent)" stroke-width="2.2"/>
+    <path d="M58 22 L92 84 H24 Z" fill="none" stroke="url(#accent)" stroke-width="3.2" stroke-linejoin="round"/>
+    <line x1="16" y1="58" x2="43" y2="58" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
+    <line x1="73" y1="50" x2="100" y2="42" stroke="#34D399" stroke-width="2.8" stroke-linecap="round"/>
+    <line x1="76" y1="58" x2="102" y2="58" stroke="#818CF8" stroke-width="2.8" stroke-linecap="round"/>
+    <line x1="73" y1="66" x2="100" y2="74" stroke="#F43F5E" stroke-width="2.8" stroke-linecap="round"/>
+    <circle cx="58" cy="58" r="5" fill="#F8FAFC"/>
+  </g>
+
+  <!-- Title & Tagline -->
+  <text x="234" y="102" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="52" font-weight="800" letter-spacing="-1.2">LogSpecter</text>
+  <rect x="536" y="68" width="76" height="26" rx="13" fill="#1E293B" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="574" y="85" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">v1.1.0</text>
+
+  <text x="236" y="136" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="500">
+    Schema-Aware Secret Scanner · SpecterQL · Cross-Log Blast-Radius Engine
+  </text>
+
+  <!-- Feature Pills -->
+  <g transform="translate(236, 156)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="600">
+    <rect x="0" y="0" width="136" height="26" rx="6" fill="#0F2942" stroke="#38BDF8" stroke-opacity="0.45"/>
+    <text x="68" y="17" text-anchor="middle" fill="#7DD3FC">~35 MiB Flat RSS</text>
+
+    <rect x="148" y="0" width="140" height="26" rx="6" fill="#1A1D3D" stroke="#818CF8" stroke-opacity="0.45"/>
+    <text x="218" y="17" text-anchor="middle" fill="#C7D2FE">ReDoS AST Guard</text>
+
+    <rect x="300" y="0" width="124" height="26" rx="6" fill="#0E2E26" stroke="#34D399" stroke-opacity="0.45"/>
+    <text x="362" y="17" text-anchor="middle" fill="#6EE7B7">F1 1.000 Bench</text>
+
+    <rect x="436" y="0" width="132" height="26" rx="6" fill="#311524" stroke="#F43F5E" stroke-opacity="0.45"/>
+    <text x="502" y="17" text-anchor="middle" fill="#FDA4AF">SARIF 2.1.0 Ready</text>
+  </g>
+</svg>
