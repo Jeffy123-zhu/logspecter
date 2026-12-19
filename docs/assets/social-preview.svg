@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#070C18"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="prism" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E293B" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#grid)" opacity="0.5"/>
+
+  <!-- Top Emblem + Brand -->
+  <g transform="translate(88, 86)">
+    <rect x="0" y="0" width="112" height="112" rx="24" fill="#0B1120" stroke="url(#prism)" stroke-width="2.5"/>
+    <path d="M56 22 L88 80 H24 Z" fill="none" stroke="url(#prism)" stroke-width="3.2" stroke-linejoin="round"/>
+    <line x1="16" y1="56" x2="42" y2="56" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
+    <line x1="70" y1="48" x2="96" y2="40" stroke="#34D399" stroke-width="2.8" stroke-linecap="round"/>
+    <line x1="74" y1="56" x2="98" y2="56" stroke="#818CF8" stroke-width="2.8" stroke-linecap="round"/>
+    <line x1="70" y1="64" x2="96" y2="72" stroke="#F43F5E" stroke-width="2.8" stroke-linecap="round"/>
+    <circle cx="56" cy="56" r="5" fill="#F8FAFC"/>
+  </g>
+
+  <text x="232" y="148" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="72" font-weight="800" letter-spacing="-2">LogSpecter</text>
+  <rect x="646" y="102" width="116" height="38" rx="19" fill="#0F2942" stroke="#38BDF8" stroke-width="1.5"/>
+  <text x="704" y="127" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700">v1.2.0</text>
+
+  <text x="234" y="196" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="26" font-weight="500">
+    Schema-Aware Secret Scanner · SpecterQL · Blast-Radius · MCP Server
+  </text>
+
+  <!-- 4 Metric Cards -->
+  <g transform="translate(88, 260)" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <rect x="0" y="0" width="256" height="148" rx="14" fill="#0D1117" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="24" y="42" fill="#7DD3FC" font-size="15" font-weight="700">THROUGHPUT &amp; SPEED</text>
+    <text x="24" y="96" fill="#F8FAFC" font-size="42" font-weight="800">8.1x</text>
+    <text x="24" y="128" fill="#94A3B8" font-size="15">faster than TruffleHog (0.148s)</text>
+
+    <rect x="282" y="0" width="256" height="148" rx="14" fill="#0D1117" stroke="#34D399" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="306" y="42" fill="#6EE7B7" font-size="15" font-weight="700">FLAT MEMORY CEILING</text>
+    <text x="306" y="96" fill="#F8FAFC" font-size="42" font-weight="800">32 MiB</text>
+    <text x="306" y="128" fill="#94A3B8" font-size="15">RSS from 256 MiB to 30 GiB</text>
+
+    <rect x="564" y="0" width="256" height="148" rx="14" fill="#0D1117" stroke="#818CF8" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="588" y="42" fill="#C7D2FE" font-size="15" font-weight="700">BENCHMARK F1 SCORE</text>
+    <text x="588" y="96" fill="#F8FAFC" font-size="42" font-weight="800">1.000</text>
+    <text x="588" y="128" fill="#94A3B8" font-size="15">48/48 TP · 0 FP · ReDoS Guard</text>
+
+    <rect x="846" y="0" width="256" height="148" rx="14" fill="#0D1117" stroke="#F43F5E" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="870" y="42" fill="#FDA4AF" font-size="15" font-weight="700">POST-LEAK TRIAGE</text>
+    <text x="870" y="96" fill="#F8FAFC" font-size="42" font-weight="800">0–100</text>
+    <text x="870" y="128" fill="#94A3B8" font-size="15">CloudTrail &amp; K8s Blast-Radius</text>
+  </g>
+
+  <!-- Bottom CLI Strip -->
+  <rect x="88" y="454" width="1102" height="96" rx="14" fill="#0D1117" stroke="#30363D" stroke-width="1.5"/>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18">
+    <text x="116" y="494" fill="#34D399">$</text>
+    <text x="138" y="494" fill="#E6EDF3">pip install logspecter  &amp;&amp;  logspecter scan cloudtrail.json.gz --stats</text>
+    <text x="116" y="528" fill="#34D399">$</text>
+    <text x="138" y="528" fill="#7DD3FC">logspecter blast-radius ./cloudtrail.jsonl --window 24h -f sarif</text>
+    <text x="894" y="528" fill="#8B949E">github.com/Jeffy123-zhu/logspecter</text>
+  </g>
+</svg>

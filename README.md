@@ -27,6 +27,7 @@ Not *"a suspicious string on line 800"* — the actual identity, the actual API 
   <a href="#specterql">SpecterQL</a> ·
   <a href="#blast-radius">Blast-Radius</a> ·
   <a href="#plugin-sdk">Plugin SDK</a> ·
+  <a href="#mcp-server-ai-agents">MCP Server</a> ·
   <a href="#github-action--sarif-210">CI &amp; SARIF</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="README.zh-CN.md">中文文档</a>
@@ -153,6 +154,25 @@ logspecter plugins list --plugin ./my_plugin.py
 logspecter plugins check --plugin ./my_plugin.py --strict-redos
 logspecter scan ./logs --plugin ./my_plugin.py -f my-custom-format
 ```
+
+---
+
+## MCP Server (AI Agents)
+
+Run LogSpecter as a zero-dependency, offline **stdio MCP server** (`logspecter mcp`) so **Claude Code**, **Cursor**, or **Antigravity** can scan logs, redact transcripts before sending to LLMs, run SpecterQL, and analyze blast radius locally:
+
+```json
+{
+  "mcpServers": {
+    "logspecter": {
+      "command": "logspecter",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Exposed MCP tools: `scan_text`, `redact_text`, `scan_path`, `query_specterql`, `blast_radius`.
 
 ---
 

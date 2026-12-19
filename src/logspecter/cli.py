@@ -1248,6 +1248,20 @@ def blast_radius_cmd(
 
 
 # --------------------------------------------------------------------------------------
+# mcp (stdio MCP Server for AI Coding Agents)
+# --------------------------------------------------------------------------------------
+
+
+@app.command(
+    "mcp", help="启动零依赖 stdio MCP Server（供 Claude Code / Cursor / Antigravity 调用）。"
+)
+def mcp_cmd() -> None:
+    from logspecter.mcp_server import serve_stdio
+
+    serve_stdio()
+
+
+# --------------------------------------------------------------------------------------
 # selftest / benchmark
 # --------------------------------------------------------------------------------------
 
