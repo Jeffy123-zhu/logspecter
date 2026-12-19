@@ -2,16 +2,29 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 from pathlib import Path
 
-from bench.compare_scanners import (
-    compute_metrics,
-    parse_gitleaks_json,
-    parse_trufflehog_jsonl,
-    render_markdown,
-    run_comparison,
-)
+_COMPARE_SCRIPT = Path(__file__).resolve().parents[1] / "bench" / "compare_scanners.py"
+
+
+def _load_compare_module():
+    spec = importlib.util.spec_from_file_location("compare_scanners", _COMPARE_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["compare_scanners"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+_cmp = _load_compare_module()
+compute_metrics = _cmp.compute_metrics
+parse_gitleaks_json = _cmp.parse_gitleaks_json
+parse_trufflehog_jsonl = _cmp.parse_trufflehog_jsonl
+render_markdown = _cmp.render_markdown
+run_comparison = _cmp.run_comparison
 
 
 def test_compute_metrics_and_external_parsers() -> None:
