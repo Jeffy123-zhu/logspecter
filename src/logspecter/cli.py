@@ -274,7 +274,10 @@ def scan(
     ),
     max_line_bytes: str = typer.Option("256k", "--max-line-bytes", help="单行扫描字节上限。"),
     output_format: str = typer.Option(
-        OutputFormat.TABLE.value, "--format", "-f", help="输出格式（table/json/csv/sarif 或插件自定义格式）。"
+        OutputFormat.TABLE.value,
+        "--format",
+        "-f",
+        help="输出格式（table/json/csv/sarif 或插件自定义格式）。",
     ),
     output: str | None = typer.Option(
         None, "--output", "-o", help="报告写入文件；省略则写标准输出。"
@@ -885,7 +888,11 @@ def rules_validate(
     flagged_redos = redos.audit_rules(ruleset)
     console.print(
         f"[green]语法通过[/] 共 {len(ruleset)} 条规则，启用 {len(ruleset.enabled_rules())} 条"
-        + (f"，[yellow]ReDoS 告警 {len(flagged_redos)} 条[/]" if flagged_redos else "，ReDoS 审计通过")
+        + (
+            f"，[yellow]ReDoS 告警 {len(flagged_redos)} 条[/]"
+            if flagged_redos
+            else "，ReDoS 审计通过"
+        )
     )
     for rule in ruleset:
         from logspecter.prefilter import LiteralPrefilter
@@ -970,8 +977,169 @@ def plugins_check(
     )
     if flagged:
         for rid, rep in flagged.items():
-            console.print(f"  [red]ReDoS[/] {escape(rid)} (risk={rep.risk_score}): {escape('; '.join(rep.issues))}")
+            console.print(
+                f"  [red]ReDoS[/] {escape(rid)} (risk={rep.risk_score}): {escape('; '.join(rep.issues))}"
+            )
         raise typer.Exit(EXIT_FINDINGS)
+
+
+# --------------------------------------------------------------------------------------
+# query (SpecterQL)
+# --------------------------------------------------------------------------------------
+
+
+@app.command(help="使用 SpecterQL 查询扫描结果或结构化日志。")
+def query(
+    expression: str = typer.Argument(
+        ...,
+        help='SpecterQL 查询语句，如: FIND findings WHERE severity >= "high" | LIMIT 20',
+    ),
+    paths: list[str] | None = typer.Argument(
+        None,
+        metavar="[PATHS]...",
+        help="待实时扫描并查询的日志路径；若传入 --input 则可省略。",
+    ),
+    input_json: str | None = typer.Option(
+        None,
+        "--input",
+        "-i",
+        help="离线查询已导出的 JSON 报告文件（logspecter scan -f json 输出）。",
+    ),
+    output_format: str = typer.Option(
+        "json", "--format", "-f", help="查询输出格式：json 或 table。"
+    ),
+    output: str | None = typer.Option(
+        None, "--output", "-o", help="查询结果写入文件；省略则写标准输出。"
+    ),
+    workers: int | None = typer.Option(
+        None, "--workers", "-j", help="实时扫描并发进程数（1 为单进程）。"
+    ),
+    rule_paths: list[str] | None = typer.Option(
+        None, "--rules", "-r", help="附加 YAML 规则文件或目录。"
+    ),
+    builtin_rules: bool = typer.Option(
+        True, "--builtin-rules/--no-builtin-rules", help="是否加载内置规则包。"
+    ),
+) -> None:
+    import json
+
+    from rich.table import Table
+
+    from logspecter import cloud, structured
+    from logspecter.specterql import SpecterQLError, evaluate, parse
+
+    fmt = output_format.strip().lower()
+    if fmt not in ("json", "table"):
+        _fail(
+            Console(stderr=True, highlight=False),
+            f"不支持的查询输出格式 {output_format!r}，可选: json, table",
+        )
+        return
+
+    ui = Console(stderr=(output is None and fmt == "json"), highlight=False)
+    try:
+        ast = parse(expression)
+    except SpecterQLError as exc:
+        _fail(ui, str(exc))
+        return
+
+    records: list[object] = []
+    if input_json is not None:
+        try:
+            raw = json.loads(Path(input_json).expanduser().read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            _fail(ui, f"无法读取 JSON 输入 {input_json}: {exc}")
+            return
+        if isinstance(raw, list):
+            records = raw
+        elif isinstance(raw, dict):
+            if ast.source == "events" and isinstance(raw.get("events"), list):
+                records = raw["events"]
+            elif isinstance(raw.get("findings"), list):
+                records = raw["findings"]
+            else:
+                records = [raw]
+        else:
+            _fail(ui, "JSON 输入必须是对象或数组")
+            return
+    else:
+        raw_paths = list(paths or [])
+        if not raw_paths:
+            _fail(ui, "请提供待扫描日志路径，或使用 --input 指定 JSON 报告")
+            return
+        try:
+            sources = ingest.resolve_inputs(raw_paths)
+        except FileNotFoundError as exc:
+            _fail(ui, str(exc))
+            return
+
+        if ast.source == "events":
+            for src in sources:
+                handle = ingest.open_binary(src)
+                try:
+                    for raw_line in handle:
+                        parsed = structured.try_parse(raw_line)
+                        if isinstance(parsed, dict):
+                            ctx = cloud.extract_context(parsed)
+                            rec = dict(parsed)
+                            rec["cloud"] = ctx
+                            rec["source"] = src
+                            records.append(rec)
+                finally:
+                    handle.close()
+        else:
+            ruleset = _build_ruleset(
+                ui,
+                rule_paths=list(rule_paths or []),
+                builtin=builtin_rules,
+                include=[],
+                exclude=[],
+                enable=[],
+                packs=[],
+                tags=[],
+                min_severity=None,
+                aggressive=False,
+                min_entropy=None,
+            )
+            cfg = engine.ScanConfig(ruleset=ruleset, options=ScanOptions())
+            scan_res = engine.scan(sources, cfg, workers=workers)
+            records = list(scan_res.groups)
+
+    try:
+        rows = evaluate(ast, records)
+    except SpecterQLError as exc:
+        _fail(ui, str(exc))
+        return
+
+    if fmt == "json":
+        payload = json.dumps(
+            {"query": expression, "count": len(rows), "results": rows},
+            indent=2,
+            ensure_ascii=False,
+        )
+        if output is None:
+            sys.stdout.write(payload + "\n")
+        else:
+            _write_output(ui, output, payload)
+        return
+
+    out_console = (
+        Console(highlight=False)
+        if output is None
+        else Console(record=True, width=140, highlight=False, file=_NullWriter())
+    )
+    if not rows:
+        out_console.print("0 rows matched.")
+    else:
+        columns = list(dict.fromkeys(k for r in rows for k in r))
+        table = Table(show_header=True)
+        for col in columns:
+            table.add_column(str(col))
+        for r in rows:
+            table.add_row(*[str(r.get(c, "")) for c in columns])
+        out_console.print(table)
+    if output is not None:
+        _write_output(ui, output, out_console.export_text())
 
 
 # --------------------------------------------------------------------------------------

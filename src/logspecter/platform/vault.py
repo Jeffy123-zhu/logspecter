@@ -115,9 +115,9 @@ class VaultEntry:
             "host": self.host,
             "path": self.path,
             "query_param_names": list(self.query_param_names)[:20],
-            "expires_at": _utc_ts() if not self.expires_at else time.strftime(
-                "%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.expires_at)
-            ),
+            "expires_at": _utc_ts()
+            if not self.expires_at
+            else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.expires_at)),
             "source": self.source_label,
             "url_bound": self.kind in _URL_KINDS,
         }
@@ -179,7 +179,9 @@ class SecretVault:
                 host=(host or _host_of(text)).lower(),
                 path=path or (urlparse(text).path if "://" in text else ""),
                 query_param_names=tuple(query_param_names or _query_names(text))[:20],
-                expires_at=_expires_at(text, ttl_value) if clean_kind in _URL_KINDS else time.time() + ttl_value,
+                expires_at=_expires_at(text, ttl_value)
+                if clean_kind in _URL_KINDS
+                else time.time() + ttl_value,
                 source_label=source_label[:80],
                 metadata=dict(metadata or {}),
             )
@@ -190,7 +192,7 @@ class SecretVault:
     def resolve(self, engagement_id: str, handle: str) -> VaultEntry | None:
         token = handle
         if token.startswith(HANDLE_PREFIX):
-            token = token[len(HANDLE_PREFIX):]
+            token = token[len(HANDLE_PREFIX) :]
         if token.endswith(HANDLE_SUFFIX):
             token = token[: -len(HANDLE_SUFFIX)]
         with self._lock:
@@ -265,7 +267,9 @@ class SecretVault:
         cleaned = text
         for entry in entries:
             if entry.value and entry.value in cleaned:
-                cleaned = cleaned.replace(entry.value, f"{HANDLE_PREFIX}{entry.handle}{HANDLE_SUFFIX}")
+                cleaned = cleaned.replace(
+                    entry.value, f"{HANDLE_PREFIX}{entry.handle}{HANDLE_SUFFIX}"
+                )
         return cleaned
 
     def scrub_obj(self, engagement_id: str, obj: Any) -> Any:
@@ -283,7 +287,7 @@ class SecretVault:
     def revoke(self, engagement_id: str, handle: str) -> bool:
         token = handle
         if token.startswith(HANDLE_PREFIX):
-            token = token[len(HANDLE_PREFIX):]
+            token = token[len(HANDLE_PREFIX) :]
         if token.endswith(HANDLE_SUFFIX):
             token = token[: -len(HANDLE_SUFFIX)]
         with self._lock:

@@ -160,10 +160,11 @@ def test_redact_longer_secret_replaced_first(tmp_path: Path) -> None:
     assert output == f"both={redact.mask(long_secret)} short={redact.mask(short_secret)}\n"
 
 
-def test_redact_collisions_and_unsupported_inputs(tmp_path: Path) -> None:
+def test_redact_collisions_and_container_inputs(tmp_path: Path) -> None:
     src = tmp_path / "app.log"
     src.write_text(f"key={AWS_KEY}\n", encoding="utf-8")
     out_dir = tmp_path / "out"
+    stdin_out = tmp_path / "out_stdin"
 
     # First run succeeds
     res1 = runner.invoke(
@@ -217,20 +218,26 @@ def test_redact_collisions_and_unsupported_inputs(tmp_path: Path) -> None:
     with gzip.open(gz_path, "wb") as gz:
         gz.write(f"key={AWS_KEY}\n".encode())
 
+    # 压缩包输入：解压后输出明文（文件名去掉 .gz），密钥被脱敏
     res_gz = runner.invoke(
         app,
-        ["redact", str(gz_path), "--output-dir", str(out_dir), "--force"],
+        ["redact", str(gz_path), "--output-dir", str(out_dir), "--force", "--no-progress"],
     )
-    assert res_gz.exit_code == EXIT_ERROR
-    assert "not supported yet" in res_gz.output.lower()
+    assert res_gz.exit_code == EXIT_OK, res_gz.output
+    gz_plain = out_dir / "app.log"
+    assert gz_plain.is_file(), "压缩输入应解压为同名明文"
+    assert AWS_KEY not in gz_plain.read_text(encoding="utf-8")
 
-    # Stream '-' input fails with "not supported yet"
+    # 标准输入：写成 stdin.log
     res_stdin = runner.invoke(
         app,
-        ["redact", "-", "--output-dir", str(out_dir)],
+        ["redact", "-", "--output-dir", str(stdin_out), "--force", "--no-progress"],
+        input=f"key={AWS_KEY}\n",
     )
-    assert res_stdin.exit_code == EXIT_ERROR
-    assert "not supported yet" in res_stdin.output.lower()
+    assert res_stdin.exit_code == EXIT_OK, res_stdin.output
+    stdin_plain = stdin_out / "stdin.log"
+    assert stdin_plain.is_file(), "标准输入应写为 stdin.log"
+    assert AWS_KEY not in stdin_plain.read_text(encoding="utf-8")
 
 
 def test_redact_respects_rule_selection_flags(tmp_path: Path) -> None:

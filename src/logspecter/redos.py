@@ -176,7 +176,9 @@ def _walk_ast(
                         left_cs = _repeat_charset(sub)
                         right_cs = _repeat_charset(n_sub)
                         if left_cs & right_cs:
-                            issues.append("adjacent-overlapping-quantifiers: 相邻无界量词字符集重叠")
+                            issues.append(
+                                "adjacent-overlapping-quantifiers: 相邻无界量词字符集重叠"
+                            )
                             risk[0] = max(risk[0], 65)
 
             sub_first = _repeat_charset(sub) if unbounded else loop_first_chars
@@ -217,7 +219,9 @@ def _walk_ast(
                     and any(bs & loop_first_chars for bs in branch_sets if bs)
                 ):
                     # 处理 Python 正则解析器提取公因子后的 (a|aa)+ -> a(?:|a)+ 形态
-                    issues.append("overlapping-optional-branch-in-loop: 循环内空分支与循环首字符集重叠")
+                    issues.append(
+                        "overlapping-optional-branch-in-loop: 循环内空分支与循环首字符集重叠"
+                    )
                     risk[0] = max(risk[0], 80)
             for branch in branches:
                 _walk_ast(

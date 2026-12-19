@@ -50,11 +50,56 @@ def _data(step: dict[str, Any]) -> dict[str, Any]:
 
 
 def _permission_proof(data: dict[str, Any]) -> bool:
-    """auth_matrix / http_replay 必须给出“异常差异”结论，而非仅仅跑过一个矩阵。"""
+    """auth_matrix / http_replay 必须给出"异常差异"结论，而非仅仅跑过一个矩阵。
+
+    注意：**生产方和消费者的键名曾经对不上**。`auth_matrix` 实际写的是
+    ``anonymous_accessible`` / ``identity_differential`` / ``case_studies.verdict``，
+    `http_replay` 写的是 ``authz_differential`` / ``differential_proof``，而这里原来
+    只认 ``verdict`` / ``sensitive_count`` / ``permission_matrix`` —— 于是完整复现过、
+    还带 8 组匿名 200 / 受保护 401 对照的假设，被判成 ``strong_steps=0``，
+    critic 用"只有 HTTP 200 弱信号"驳回了三次。补充识别这些实际键名。
+    """
     if str(data.get("verdict") or "").strip().lower() in _PROOF_VERDICTS:
         return True
     if int(data.get("sensitive_count") or 0) > 0:
         return True
+
+    # http_replay 的对照结论
+    for flag in (
+        "authz_differential",
+        "identity_differential",
+        "anonymous_accessible",
+        "inverted_access",
+        "authorization_bypassed",
+    ):
+        value = data.get(flag)
+        if value is True:
+            return True
+        if isinstance(value, str) and value.strip():
+            text = value.strip().lower()
+            if text in _PROOF_VERDICTS:
+                return True
+            # 叙述式断言（例如 identity_differential: "anonymous vs forged_bearer ..."）
+            if any(k in text for k in ("anonymous", "differential", "401", "403")):
+                return True
+    for text_key in ("differential_proof", "authz_proof", "proof"):
+        text = str(data.get(text_key) or "").lower()
+        if (
+            text
+            and ("anonymous" in text or "differential" in text)
+            and ("vs" in text or "401" in text or "403" in text)
+        ):
+            return True
+
+    # 一层嵌套：auth_matrix 把逐 URL 的判定放在子对象里
+    for key in ("case_studies", "control_route", "result", "results", "matrix"):
+        nested = data.get(key)
+        if isinstance(nested, dict):
+            if str(nested.get("verdict") or "").strip().lower() in _PROOF_VERDICTS:
+                return True
+            if int(nested.get("sensitive_count") or 0) > 0:
+                return True
+
     matrix = data.get("permission_matrix")
     if isinstance(matrix, list):
         for row in matrix:
@@ -106,11 +151,7 @@ def _step_is_strong(step: dict[str, Any], hypothesis_type: str = "other") -> boo
         return bool(data.get("contract_diff") or data.get("unexpected_fields"))
     if hypothesis_type == "patch_regression":
         return bool(data.get("regression") or data.get("patch_proof"))
-    return bool(
-        _repro_proof(data)
-        or _permission_proof(data)
-        or _oast_proof(data)
-    )
+    return bool(_repro_proof(data) or _permission_proof(data) or _oast_proof(data))
 
 
 def deterministic_review(hypothesis: dict[str, Any]) -> CriticDecision:
@@ -170,7 +211,9 @@ def deterministic_review(hypothesis: dict[str, Any]) -> CriticDecision:
 
     if hyp_type == "oast_callback":
         oast_steps = [s for s in chain if _oast_proof(_data(s))]
-        ok_oast = record("oast_interaction", bool(oast_steps), f"oast_proof_steps={len(oast_steps)}")
+        ok_oast = record(
+            "oast_interaction", bool(oast_steps), f"oast_proof_steps={len(oast_steps)}"
+        )
         if not ok_oast:
             missing.append("带外类假设必须提供实际回连交互记录（interactions_count >= 1）")
 

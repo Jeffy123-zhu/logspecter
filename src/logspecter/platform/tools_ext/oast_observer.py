@@ -148,7 +148,9 @@ class OastManager:
             cfg = get_section(load_toolchain_config(ctx), "interactsh")
         server = (server or str(cfg.get("server") or "")).strip()
         token = (token or str(cfg.get("token") or "")).strip()
-        max_sessions = max(1, min(_MAX_SESSIONS_HARD_CAP, int(max_sessions or cfg.get("max_sessions") or 4)))
+        max_sessions = max(
+            1, min(_MAX_SESSIONS_HARD_CAP, int(max_sessions or cfg.get("max_sessions") or 4))
+        )
         poll_interval = max(2, min(60, int(poll_interval or 5)))
 
         with self._lock:
@@ -212,7 +214,11 @@ class OastManager:
                 state["status"] = "error"
                 state["error"] = (
                     "未能获取 interactsh 回调域名（检查网络连通性或自建 server/token 配置）"
-                    + (f"；客户端日志: {' | '.join(session.log_tail[-3:])}" if session.log_tail else "")
+                    + (
+                        f"；客户端日志: {' | '.join(session.log_tail[-3:])}"
+                        if session.log_tail
+                        else ""
+                    )
                 )
                 return state
             state["status"] = "success"
@@ -315,9 +321,11 @@ class OastManager:
             session.last_used = _now()
             while session.seq <= max(0, int(since_seq)) and _now() < deadline:
                 session.cond.wait(timeout=min(1.0, max(0.05, deadline - _now())))
-            items = [item for item in session.interactions if int(item["seq"]) > max(0, int(since_seq))]
+            items = [
+                item for item in session.interactions if int(item["seq"]) > max(0, int(since_seq))
+            ]
             last_seq = session.seq
-        items = items[-max(1, min(200, int(limit or 100))):]
+        items = items[-max(1, min(200, int(limit or 100))) :]
         return {
             "status": "success",
             "session_id": session.session_id,
@@ -347,7 +355,10 @@ class OastManager:
                 session = self._sessions.get(session_id)
                 if session is None:
                     return {"status": "error", "error": f"未知会话: {session_id}"}
-                return {"status": "success", "sessions": [self._session_state(session, reused=False)]}
+                return {
+                    "status": "success",
+                    "sessions": [self._session_state(session, reused=False)],
+                }
             return {
                 "status": "success",
                 "sessions_count": len(self._sessions),
@@ -468,9 +479,7 @@ class OastManager:
         server_host = _host_of(session.server)
         if server_host and server_host in text.lower():
             dynamic = re.search(
-                r"([a-z0-9]{8,64}(?:\.[a-z0-9-]+)*\."
-                + re.escape(server_host)
-                + r")(?![a-z0-9])",
+                r"([a-z0-9]{8,64}(?:\.[a-z0-9-]+)*\." + re.escape(server_host) + r")(?![a-z0-9])",
                 text,
                 re.IGNORECASE,
             )
@@ -572,7 +581,9 @@ def reset_manager() -> None:
         _MANAGER = None
 
 
-def generate_callback_for_tool(tag: str, *, ctx: Any = None, session_id: str = "") -> dict[str, Any] | None:
+def generate_callback_for_tool(
+    tag: str, *, ctx: Any = None, session_id: str = ""
+) -> dict[str, Any] | None:
     """供其他 DAST 工具复用的回调地址生成接口（失败返回 ``None``）。"""
     try:
         res = get_manager().generate_callback_url(tag, session_id=session_id, ctx=ctx)
@@ -581,7 +592,9 @@ def generate_callback_for_tool(tag: str, *, ctx: Any = None, session_id: str = "
     return res if res.get("status") == "success" else None
 
 
-def poll_interactions_for_tool(session_id: str = "", *, since_seq: int = 0, ctx: Any = None) -> list[dict[str, Any]]:
+def poll_interactions_for_tool(
+    session_id: str = "", *, since_seq: int = 0, ctx: Any = None
+) -> list[dict[str, Any]]:
     """供其他 DAST 工具复用的交互拉取接口。"""
     try:
         res = get_manager().poll_interactions(session_id=session_id, since_seq=since_seq, ctx=ctx)

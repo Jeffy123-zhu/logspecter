@@ -31,7 +31,6 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -636,11 +635,7 @@ class BaseCLITool(BaseTool, ABC):
         stderr = proc.stderr or ""
         should_redact = self.redact_before_parse if redact is None else redact
         if should_redact:
-            limit = (
-                max_output_chars
-                if max_output_chars is not None
-                else self.max_output_chars
-            )
+            limit = max_output_chars if max_output_chars is not None else self.max_output_chars
             stdout = self.redact_text(stdout)[:limit]
             stderr = self.redact_text(stderr)[: self.max_output_chars]
         return proc.returncode, stdout, stderr
@@ -749,11 +744,7 @@ class BaseCLITool(BaseTool, ABC):
                     if out_file.is_file() and out_file.stat().st_size > 0:
                         text = out_file.read_text(encoding="utf-8", errors="replace")
                         if text.strip():
-                            stdout = (
-                                self.redact_text(text)
-                                if self.redact_before_parse
-                                else text
-                            )
+                            stdout = self.redact_text(text) if self.redact_before_parse else text
                 except OSError:
                     pass
         else:
@@ -1623,9 +1614,7 @@ class GitCloneRepoTool(BaseCLITool):
         "required": ["repo_url"],
     }
 
-    def _policy_gate(
-        self, args: dict[str, Any], ctx: ToolContext
-    ) -> dict[str, Any] | None:
+    def _policy_gate(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any] | None:
         policy = policy_for_engagement(ctx)
         if policy.whitebox_require_live_host_mapping:
             mapped = str(args.get("mapped_live_host") or "").strip()
@@ -1932,10 +1921,11 @@ class ReadWorkspaceFileTool(BaseTool):
                     continue
                 lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
                 start = max(1, int(args.get("start_line", 1) or 1))
-                end = max(start, min(start + 250, int(args.get("end_line", start + 120) or start + 120)))
+                end = max(
+                    start, min(start + 250, int(args.get("end_line", start + 120) or start + 120))
+                )
                 numbered = "\n".join(
-                    f"{idx}: {line}"
-                    for idx, line in enumerate(lines[start - 1 : end], start=start)
+                    f"{idx}: {line}" for idx, line in enumerate(lines[start - 1 : end], start=start)
                 )
                 snippet = self.redact_text(numbered)
                 remaining = max(0, _MAX_OUTPUT_CHARS - total_chars)
@@ -2167,7 +2157,11 @@ class ListWeakSignalsTool(BaseTool):
         "type": "object",
         "properties": {
             "task_id": {"type": "string", "default": "", "description": "Optional engagement ID"},
-            "root_domain": {"type": "string", "default": "", "description": "Optional root domain filter"},
+            "root_domain": {
+                "type": "string",
+                "default": "",
+                "description": "Optional root domain filter",
+            },
             "category": {
                 "type": "string",
                 "enum": ["ALL", "weak_signal", "arch_boundary"],
@@ -2292,8 +2286,16 @@ class CreateHypothesisTool(BaseTool):
                 "default": [],
                 "description": "1-4 single-point verification steps (no multi-step state machines)",
             },
-            "confidence": {"type": "integer", "default": 0, "description": "Initial confidence 0-100"},
-            "owner_agent": {"type": "string", "default": "", "description": "Worker owning verification"},
+            "confidence": {
+                "type": "integer",
+                "default": 0,
+                "description": "Initial confidence 0-100",
+            },
+            "owner_agent": {
+                "type": "string",
+                "default": "",
+                "description": "Worker owning verification",
+            },
         },
         "required": ["hypothesis_type", "title", "location"],
     }
@@ -2301,7 +2303,12 @@ class CreateHypothesisTool(BaseTool):
     def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         tid = str(args.get("task_id") or ctx.engagement_id or "").strip()
         if not tid:
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "task_id 不能为空"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "task_id 不能为空",
+            }
         hyp_type = str(args.get("hypothesis_type") or "other").strip().lower()
         title = self.redact_text(str(args.get("title") or "").strip())
         location = self.redact_text(str(args.get("location") or "").strip())
@@ -2324,8 +2331,12 @@ class CreateHypothesisTool(BaseTool):
                 "error": f"EngagementPolicy 禁止创建该假设: {policy_reason}",
                 "policy_reason": policy_reason,
             }
-        linked = args.get("linked_signal_ids") if isinstance(args.get("linked_signal_ids"), list) else []
-        plan = args.get("verification_plan") if isinstance(args.get("verification_plan"), list) else []
+        linked = (
+            args.get("linked_signal_ids") if isinstance(args.get("linked_signal_ids"), list) else []
+        )
+        plan = (
+            args.get("verification_plan") if isinstance(args.get("verification_plan"), list) else []
+        )
         try:
             confidence = max(0, min(100, int(args.get("confidence", 0) or 0)))
         except (TypeError, ValueError):
@@ -2447,15 +2458,28 @@ class UpdateHypothesisTool(BaseTool):
     def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         hyp_id = str(args.get("hypothesis_id") or "").strip()
         if not hyp_id:
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "hypothesis_id 不能为空"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "hypothesis_id 不能为空",
+            }
         evidence = args.get("evidence") if isinstance(args.get("evidence"), dict) else {}
         if evidence:
             evidence = {
                 str(k): (self.redact_text(str(v))[:1200] if not isinstance(v, (dict, list)) else v)
                 for k, v in evidence.items()
             }
-        plan = args.get("verification_plan") if isinstance(args.get("verification_plan"), list) else None
-        linked = args.get("linked_signal_ids") if isinstance(args.get("linked_signal_ids"), list) else None
+        plan = (
+            args.get("verification_plan")
+            if isinstance(args.get("verification_plan"), list)
+            else None
+        )
+        linked = (
+            args.get("linked_signal_ids")
+            if isinstance(args.get("linked_signal_ids"), list)
+            else None
+        )
         status = str(args.get("status") or "").strip() or None
         if status is None and evidence:
             current = ctx.db.get_hypothesis(hyp_id)
@@ -2532,7 +2556,9 @@ class CriticReviewTool(BaseTool):
                 "exit_code": 2,
                 "error": f"无效 hypothesis_id: {hyp_id}",
             }
-        policy_reason = policy_for_engagement_id(ctx.db, hyp.get("engagement_id") or ctx.engagement_id).finding_policy_reason(
+        policy_reason = policy_for_engagement_id(
+            ctx.db, hyp.get("engagement_id") or ctx.engagement_id
+        ).finding_policy_reason(
             str(hyp.get("location") or ""),
             str(hyp.get("hypothesis_type") or ""),
             str(hyp.get("title") or ""),
@@ -2703,7 +2729,12 @@ class ListAssetsTool(BaseTool):
     def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         tid = str(args.get("task_id") or ctx.engagement_id or "").strip()
         if not tid:
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "task_id 不能为空"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "task_id 不能为空",
+            }
         try:
             limit = max(1, min(200, int(args.get("limit", 50))))
         except (TypeError, ValueError):

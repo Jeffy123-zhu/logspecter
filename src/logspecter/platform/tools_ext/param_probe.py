@@ -21,7 +21,6 @@ import re
 import secrets
 import sqlite3
 import subprocess
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, ClassVar
@@ -243,7 +242,9 @@ def _is_soft_404(
     if body_hash and body_hash in set(baseline.get("body_hashes") or []):
         return True
 
-    base_ctypes = {str(c).split(";")[0].strip().lower() for c in (baseline.get("content_types") or []) if c}
+    base_ctypes = {
+        str(c).split(";")[0].strip().lower() for c in (baseline.get("content_types") or []) if c
+    }
     cur_ctype = (content_type or "").split(";")[0].strip().lower()
     if base_ctypes and cur_ctype and cur_ctype not in base_ctypes:
         return False
@@ -503,9 +504,15 @@ class ParamProbeTool(BaseTool):
             max_len = max(lengths) if lengths else 0
             len_margin = max(64, int(max_len * 0.12))
             titles = sorted({str(s["title"]) for s in baseline_samples if s.get("title")})
-            body_hashes = sorted({str(s["body_hash"]) for s in baseline_samples if s.get("body_hash")})
+            body_hashes = sorted(
+                {str(s["body_hash"]) for s in baseline_samples if s.get("body_hash")}
+            )
             content_types = sorted(
-                {str(s["content_type"]).split(";")[0].strip().lower() for s in baseline_samples if s.get("content_type")}
+                {
+                    str(s["content_type"]).split(";")[0].strip().lower()
+                    for s in baseline_samples
+                    if s.get("content_type")
+                }
             )
 
             baseline = {
@@ -614,9 +621,7 @@ class ParamProbeTool(BaseTool):
         """加载外部业务字典（每行一个路径），返回加载摘要。"""
         cfg = load_toolchain_config(ctx)
         section = get_section(cfg, "param_probe")
-        resolved = resolve_config_path(
-            raw_path or str(section.get("wordlist") or ""), ctx=ctx
-        )
+        resolved = resolve_config_path(raw_path or str(section.get("wordlist") or ""), ctx=ctx)
         if resolved is None:
             return {"loaded": 0, "source": "", "error": "", "skipped": not bool(raw_path)}
         try:
@@ -649,7 +654,9 @@ class ParamProbeTool(BaseTool):
         self, args: dict[str, Any], ctx: ToolContext, key: str, section: str
     ) -> Path | None:
         cfg = load_toolchain_config(ctx)
-        raw = str(args.get(key) or "").strip() or str(get_section(cfg, section).get("wordlist") or "")
+        raw = str(args.get(key) or "").strip() or str(
+            get_section(cfg, section).get("wordlist") or ""
+        )
         return resolve_config_path(raw, ctx=ctx) if raw else None
 
     # -------------------------------------------------------------- deep scan
@@ -739,7 +746,7 @@ class ParamProbeTool(BaseTool):
                     payload = json.loads(out_file.read_text(encoding="utf-8", errors="replace"))
                 except ValueError:
                     payload = {}
-                for item in (payload.get("results") or [])[: _MAX_DEEP_PATHS]:
+                for item in (payload.get("results") or [])[:_MAX_DEEP_PATHS]:
                     if not isinstance(item, dict):
                         continue
                     url = str(item.get("url") or "").strip()
@@ -765,7 +772,9 @@ class ParamProbeTool(BaseTool):
             "duration_ms": duration_ms,
             "endpoints_count": len(endpoints),
             "endpoints": endpoints,
-            "output": (proc.stderr or "")[: self.max_output_chars] if proc.returncode not in (0, 1) else "",
+            "output": (proc.stderr or "")[: self.max_output_chars]
+            if proc.returncode not in (0, 1)
+            else "",
         }
 
     def _run_arjun(
@@ -878,9 +887,7 @@ class ParamProbeTool(BaseTool):
             if merged_params or merged_methods:
                 endpoint["params"] = merged_params
                 endpoint["param_methods"] = merged_methods
-                results.append(
-                    {"url": url, "params": merged_params, "methods": merged_methods}
-                )
+                results.append({"url": url, "params": merged_params, "methods": merged_methods})
         return {
             "status": "ok" if results else ("error" if errors and not scanned else "ok"),
             "threads": threads,
@@ -939,7 +946,6 @@ class ParamProbeTool(BaseTool):
 
         _consume(payload)
         return {"url": fallback_url, "params": params, "methods": methods}
-
 
     @staticmethod
     def _endpoint_priority(item: dict[str, Any]) -> int:
@@ -1038,7 +1044,9 @@ class ParamProbeTool(BaseTool):
         cfg = load_toolchain_config(ctx)
         section = get_section(cfg, "param_probe")
         try:
-            max_rps = max(1.0, min(_MAX_RPS_CEILING, float(section.get("max_rps") or _DEFAULT_MAX_RPS)))
+            max_rps = max(
+                1.0, min(_MAX_RPS_CEILING, float(section.get("max_rps") or _DEFAULT_MAX_RPS))
+            )
         except (TypeError, ValueError):
             max_rps = _DEFAULT_MAX_RPS
         try:
@@ -1170,7 +1178,11 @@ class ParamProbeTool(BaseTool):
                     ffuf_wordlist = resolve_config_path(fallback_raw, ctx=ctx)
             arjun_wordlist = self._resolve_wordlist(args, ctx, "arjun_wordlist", "arjun")
 
-            ffuf_res: dict[str, Any] = {"status": "skipped", "reason": "no_wordlist", "endpoints": []}
+            ffuf_res: dict[str, Any] = {
+                "status": "skipped",
+                "reason": "no_wordlist",
+                "endpoints": [],
+            }
             if ffuf_wordlist is not None:
                 ffuf_res = self._run_ffuf(
                     base_url,
@@ -1214,7 +1226,13 @@ class ParamProbeTool(BaseTool):
 
             try:
                 max_endpoints = max(
-                    1, min(20, int(args.get("max_scan_endpoints", section.get("max_arjun_endpoints") or 5)))
+                    1,
+                    min(
+                        20,
+                        int(
+                            args.get("max_scan_endpoints", section.get("max_arjun_endpoints") or 5)
+                        ),
+                    ),
                 )
             except (TypeError, ValueError):
                 max_endpoints = 5

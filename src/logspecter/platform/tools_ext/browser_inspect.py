@@ -156,7 +156,12 @@ def _analyze_echo_reflection(
     rendered_contains = echo_value in rendered_html
 
     total_hits = len(text_nodes) + len(attributes) + len(script_blocks)
-    if total_hits == 0 and not raw_contains_value and not raw_contains_escaped and not rendered_contains:
+    if (
+        total_hits == 0
+        and not raw_contains_value
+        and not raw_contains_escaped
+        and not rendered_contains
+    ):
         encoding_status = "not_reflected"
     elif script_blocks:
         encoding_status = "reflected_in_script"
@@ -179,6 +184,25 @@ def _analyze_echo_reflection(
         "attributes": attributes[:10],
         "script_blocks": script_blocks[:10],
     }
+
+
+def _resolve_cdp_url(args: dict[str, Any]) -> str:
+    """显式 cdp_url 优先；否则（prefer_cdp 默认 true）自动探测本机 Chrome 调试端口。
+
+    CDP 接管不冷启动 Chromium，因此在受限环境里比无头启动可靠得多，还能直接用操作员
+    已登录的会话。
+    """
+    explicit = str(args.get("cdp_url") or "").strip()
+    if explicit:
+        return explicit
+    prefer = args.get("prefer_cdp")
+    if prefer is None:
+        prefer = True
+    if not prefer:
+        return ""
+    from logspecter.platform.tools_ext.browser_capture import find_local_cdp_url
+
+    return find_local_cdp_url()
 
 
 class BrowserInspectTool(BaseTool):
@@ -236,6 +260,26 @@ class BrowserInspectTool(BaseTool):
                 "default": 80,
                 "description": "Maximum number of XHR/Fetch entries recorded (1-200)",
             },
+            "cdp_url": {
+                "type": "string",
+                "default": "",
+                "description": (
+                    "Attach to an already-running Chrome over CDP (e.g. http://127.0.0.1:9222) "
+                    "instead of launching a fresh headless browser. Use it when the target needs a "
+                    "logged-in session: the operator signs in once, then this renders the page with "
+                    "that profile's cookies. The operator's browser is left open. Leave empty to "
+                    "auto-probe 9222-9224 when prefer_cdp is true."
+                ),
+            },
+            "prefer_cdp": {
+                "type": "boolean",
+                "default": True,
+                "description": (
+                    "When cdp_url is empty, probe local ports 9222-9224 for a running Chrome "
+                    "DevTools endpoint and attach before falling back to a headless launch. "
+                    "CDP attach avoids cold-starting Chromium and reuses the operator's login."
+                ),
+            },
         },
         "required": ["url"],
     }
@@ -263,6 +307,7 @@ class BrowserInspectTool(BaseTool):
         echo_param: str,
         echo_value: str,
         max_requests: int,
+        cdp_url: str = "",
     ) -> dict[str, Any]:
         from playwright.async_api import TimeoutError as PlaywrightTimeoutError
         from playwright.async_api import async_playwright
@@ -271,14 +316,29 @@ class BrowserInspectTool(BaseTool):
         pending_reads: list[asyncio.Task[None]] = []
         nav_timed_out = False
         main_status: int | None = None
+        attached = bool(cdp_url)
+
+        # 无论接管还是启动，Playwright 都会建 artifacts 临时目录，所以这一步不能跳过
+        from logspecter.platform.tools_ext.browser_capture import ensure_playwright_temp
+
+        ensure_playwright_temp()
 
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
+            if attached:
+                # 接管操作员已登录的浏览器：cookie / 登录态 / 2FA 后的会话都沿用，
+                # 这是匿名无头渲染看不到「登录后接口」的根本原因。
+                browser = await p.chromium.connect_over_cdp(cdp_url)
+            else:
+                browser = await p.chromium.launch(headless=True)
             try:
-                context = await browser.new_context(
-                    ignore_https_errors=True,
-                    extra_http_headers=headers or {},
-                )
+                if attached and browser.contexts:
+                    # 已存在的 profile 上下文无法附加自定义 header，登录态优先
+                    context = browser.contexts[0]
+                else:
+                    context = await browser.new_context(
+                        ignore_https_errors=True,
+                        extra_http_headers=headers or {},
+                    )
                 page = await context.new_page()
 
                 async def _handle_route(route: Any) -> None:
@@ -313,7 +373,10 @@ class BrowserInspectTool(BaseTool):
                         entry["response_preview"] = ""
 
                 def _on_response(resp: Any) -> None:
-                    if resp.request.resource_type in {"xhr", "fetch"} and len(xhr_records) < max_requests:
+                    if (
+                        resp.request.resource_type in {"xhr", "fetch"}
+                        and len(xhr_records) < max_requests
+                    ):
                         pending_reads.append(asyncio.create_task(_capture_response(resp)))
 
                 page.on("response", _on_response)
@@ -342,7 +405,9 @@ class BrowserInspectTool(BaseTool):
                         )
                         if echo_resp is not None:
                             try:
-                                raw_echo_html = await asyncio.wait_for(echo_resp.text(), timeout=3.0)
+                                raw_echo_html = await asyncio.wait_for(
+                                    echo_resp.text(), timeout=3.0
+                                )
                             except Exception:
                                 raw_echo_html = ""
                     except PlaywrightTimeoutError:
@@ -359,9 +424,14 @@ class BrowserInspectTool(BaseTool):
                     )
                     await echo_page.close()
 
-                await context.close()
+                # CDP 模式下 context 是操作员的真实 profile，关掉会带走他所有标签页
+                if not attached:
+                    await context.close()
             finally:
-                await browser.close()
+                # CDP 模式下 browser 是操作员的浏览器，关掉会连人家的窗口一起关；
+                # 只断开 Playwright 侧的连接即可
+                if not attached:
+                    await browser.close()
 
         forms = list((dom_data or {}).get("forms") or [])
         inputs = list((dom_data or {}).get("inputs") or [])
@@ -394,7 +464,9 @@ class BrowserInspectTool(BaseTool):
             return {"status": "error", "tool": self.name, "exit_code": 2, "error": err}
 
         try:
-            page_timeout_s = max(5.0, min(_MAX_PAGE_TIMEOUT_S, float(args.get("timeout", _MAX_PAGE_TIMEOUT_S))))
+            page_timeout_s = max(
+                5.0, min(_MAX_PAGE_TIMEOUT_S, float(args.get("timeout", _MAX_PAGE_TIMEOUT_S)))
+            )
         except (TypeError, ValueError):
             page_timeout_s = _MAX_PAGE_TIMEOUT_S
 
@@ -432,6 +504,7 @@ class BrowserInspectTool(BaseTool):
                     echo_param=echo_param,
                     echo_value=echo_value,
                     max_requests=max_requests,
+                    cdp_url=_resolve_cdp_url(args),
                 )
             )
         except Exception as exc:

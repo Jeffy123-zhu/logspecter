@@ -218,18 +218,14 @@ class Orchestrator:
                 f"ScannerWorker 开始展开并扫描 {len(target_paths)} 个输入目标...",
             )
 
-            resolved = await asyncio.to_thread(
-                ingest.resolve_inputs, target_paths, follow_all=True
-            )
+            resolved = await asyncio.to_thread(ingest.resolve_inputs, target_paths, follow_all=True)
             ruleset = await asyncio.to_thread(load_ruleset)
             scan_config = engine.ScanConfig(
                 ruleset=ruleset,
                 options=ScanOptions(decode_base64=True),
             )
             # 在服务进程内使用 workers=1，避免 Windows uvicorn 下子进程反复 spawn 开销
-            scan_result = await asyncio.to_thread(
-                engine.scan, resolved, scan_config, workers=1
-            )
+            scan_result = await asyncio.to_thread(engine.scan, resolved, scan_config, workers=1)
 
             stats_dict = scan_result.stats.as_dict()
             await self.bus.publish(
@@ -289,9 +285,7 @@ class Orchestrator:
             injection_count = 0
 
             for group in scan_result.groups:
-                finding_row, wrapped_ctx = await self._ingest_group(
-                    engagement_id, group
-                )
+                finding_row, wrapped_ctx = await self._ingest_group(engagement_id, group)
                 if finding_row["suppressed_by_rule_id"]:
                     suppressed_count += 1
                 if finding_row["injection_detected"]:

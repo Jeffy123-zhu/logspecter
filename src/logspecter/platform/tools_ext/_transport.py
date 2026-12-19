@@ -75,11 +75,20 @@ def curl_request(
         body_path = Path(tmp) / "body"
         head_path = Path(tmp) / "headers"
         argv = [
-            curl, "-sS", "-X", record["method"],
-            "--max-time", f"{max(1.0, float(timeout)):.1f}",
-            "--max-filesize", str(int(max_bytes)),
-            "-D", str(head_path), "-o", str(body_path),
-            "-w", "%{http_code}|%{url_effective}|%{size_download}",
+            curl,
+            "-sS",
+            "-X",
+            record["method"],
+            "--max-time",
+            f"{max(1.0, float(timeout)):.1f}",
+            "--max-filesize",
+            str(int(max_bytes)),
+            "-D",
+            str(head_path),
+            "-o",
+            str(body_path),
+            "-w",
+            "%{http_code}|%{url_effective}|%{size_download}",
         ]
         if follow_redirects:
             argv.extend(["-L", "--max-redirs", "5"])
@@ -93,9 +102,15 @@ def curl_request(
         argv.append(url)
 
         try:
-            proc = subprocess.run(argv, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace",
-                                  timeout=timeout + 5, shell=False)
+            proc = subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout + 5,
+                shell=False,
+            )
         except subprocess.TimeoutExpired:
             record["elapsed_ms"] = int((time.perf_counter() - started) * 1000)
             record["timed_out"] = True

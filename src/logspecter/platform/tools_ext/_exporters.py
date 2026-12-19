@@ -75,7 +75,10 @@ def _har_headers(headers: dict[str, Any] | None) -> list[dict[str, str]]:
 
 def _har_query(url: str) -> list[dict[str, str]]:
     try:
-        return [{"name": k, "value": v} for k, v in parse_qsl(urlsplit(url).query, keep_blank_values=True)]
+        return [
+            {"name": k, "value": v}
+            for k, v in parse_qsl(urlsplit(url).query, keep_blank_values=True)
+        ]
     except ValueError:
         return []
 
@@ -138,7 +141,9 @@ def build_har_entry(
     }
     if req_body:
         entry["request"]["postData"] = {
-            "mimeType": str((request_headers or {}).get("content-type") or "application/octet-stream"),
+            "mimeType": str(
+                (request_headers or {}).get("content-type") or "application/octet-stream"
+            ),
             "text": req_body,
         }
     if comment:
@@ -185,7 +190,7 @@ def write_har(
 
 def har_summary(path: Path, har: dict[str, Any]) -> dict[str, Any]:
     """返回给 LLM 的 HAR 导出摘要（不内联整份文件）。"""
-    entries = ((har.get("log") or {}).get("entries") or [])
+    entries = (har.get("log") or {}).get("entries") or []
     return {
         "path": str(path),
         "format": "HAR 1.2",

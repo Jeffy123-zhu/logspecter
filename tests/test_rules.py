@@ -9,6 +9,9 @@ import pytest
 from logspecter.findings import Confidence, Severity
 from logspecter.rules import CompiledRule, Rule, RuleSet, RuleSyntaxError, load_ruleset
 
+#: 由 scripts/import_gitleaks.py 机器导入的规则包名（上游不提供逐条样例）。
+IMPORTED_PACK = "gitleaks"
+
 
 class TestBuiltinRuleset:
     def test_loads_and_has_multiple_packs(self, ruleset: RuleSet) -> None:
@@ -41,12 +44,34 @@ class TestBuiltinRuleset:
             assert rule.name.strip(), rule.id
 
     def test_every_rule_has_a_positive_sample(self, ruleset: RuleSet) -> None:
-        """新增规则必须同时补一条正样本，否则自检与回归测试覆盖不到它。"""
+        """手写规则必须同时补一条正样本，否则自检与回归测试覆盖不到它。
+
+        ``gitleaks`` 包由 scripts/import_gitleaks.py 从上游机器导入，上游不提供逐条
+        样例，因此不适用本门禁；它的结构不变量由
+        :meth:`test_imported_pack_is_structurally_sound` 单独覆盖。
+        """
         from logspecter.samples import POSITIVE_SAMPLES
 
         covered = {rule_id for rule_id, _payload in POSITIVE_SAMPLES}
-        missing = sorted(rule.id for rule in ruleset if rule.id not in covered)
+        missing = sorted(
+            rule.id for rule in ruleset if rule.id not in covered and rule.pack != IMPORTED_PACK
+        )
         assert not missing, f"以下规则缺少正样本（见 src/logspecter/samples.py）: {missing}"
+
+    def test_imported_pack_is_structurally_sound(self, ruleset: RuleSet) -> None:
+        """机器导入的规则：每条都要有溯源链接，带关键词的必须打开强制门控。
+
+        缺少 ``require_keyword`` 会放开上游正则里的通用分支（例如 sourcegraph 那条的
+        ``|[a-fA-F0-9]{40}``），在日志里制造大量误报。
+        """
+        imported = [r for r in ruleset if r.pack == IMPORTED_PACK]
+        assert imported, "gitleaks 包未加载"
+
+        no_ref = sorted(r.id for r in imported if not r.references)
+        assert not no_ref, f"导入规则缺少溯源链接: {no_ref[:10]}"
+
+        ungated = sorted(r.id for r in imported if r.keywords and not r.require_keyword)
+        assert not ungated, f"带关键词的导入规则未启用强制门控: {ungated[:10]}"
 
     def test_samples_reference_existing_rules(self, ruleset: RuleSet) -> None:
         from logspecter.samples import POSITIVE_SAMPLES

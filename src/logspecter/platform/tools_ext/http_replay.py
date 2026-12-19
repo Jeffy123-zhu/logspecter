@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import difflib
 import hashlib
 import importlib.util
@@ -75,6 +76,84 @@ def load_httpx() -> Any:
         return httpx2
 
 
+_MULTIPART_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "default": {},
+    "description": (
+        "multipart/form-data 请求体，用于上传接口。文本字段放 fields，二进制文件放 files"
+        "（内容用 base64）。boundary 由 httpx 生成，不要手工设置 Content-Type。"
+    ),
+    "properties": {
+        "fields": {"type": "object", "description": "普通文本表单字段"},
+        "files": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string", "description": "表单字段名，如 file"},
+                    "filename": {"type": "string", "description": "文件名，如 poc.png"},
+                    "content_type": {"type": "string", "description": "如 image/png"},
+                    "content_base64": {
+                        "type": "string",
+                        "description": "二进制内容（base64），用于图片/文件",
+                    },
+                    "content": {"type": "string", "description": "纯文本内容（utf-8）"},
+                },
+            },
+        },
+    },
+}
+
+
+def _multipart_parts(
+    spec: dict[str, Any],
+) -> tuple[dict[str, str], list[tuple[str, tuple[str, bytes, str]]]] | None:
+    """把 multipart 描述转成 httpx 的 (data, files)。
+
+    ``files`` 每项是 ``(字段名, (文件名, 二进制内容, 内容类型))``。文件内容走 base64，
+    因为 ``body`` 是 JSON 字符串，二进制图片直接塞进去会被 utf-8 编码破坏 —— 这正是
+    之前只能靠手工 Burp 才能测上传接口的原因。
+
+    形状::
+
+        "multipart": {
+          "fields": {"name": "value"},
+          "files": [{"name": "file", "filename": "a.png",
+                     "content_type": "image/png", "content_base64": "iVBORw0..."}]
+        }
+    """
+    raw = spec.get("multipart")
+    if not isinstance(raw, dict):
+        return None
+    data: dict[str, str] = {}
+    fields = raw.get("fields")
+    if isinstance(fields, dict):
+        for key, val in fields.items():
+            if val is not None:
+                data[str(key)] = str(val)
+    files: list[tuple[str, tuple[str, bytes, str]]] = []
+    raw_files = raw.get("files")
+    if isinstance(raw_files, list):
+        for item in raw_files:
+            if not isinstance(item, dict):
+                continue
+            field_name = str(item.get("name") or "file")
+            filename = str(item.get("filename") or "blob.bin")
+            content_type = str(item.get("content_type") or "application/octet-stream")
+            encoded = item.get("content_base64")
+            if encoded:
+                try:
+                    payload = base64.b64decode(str(encoded), validate=False)
+                except Exception:
+                    payload = b""
+            else:
+                payload = str(item.get("content") or "").encode("utf-8")
+            files.append((field_name, (filename, payload, content_type)))
+    if not data and not files:
+        return None
+    return data, files
+
+
 class HttpReplayTool(BaseTool):
     name = "http_replay"
     category = "dast"
@@ -119,6 +198,7 @@ class HttpReplayTool(BaseTool):
                 "default": "",
                 "description": "Shared base request body",
             },
+            "multipart": _MULTIPART_SCHEMA,
             "requests": {
                 "type": "array",
                 "default": [],
@@ -134,6 +214,7 @@ class HttpReplayTool(BaseTool):
                         "method": {"type": "string"},
                         "headers": {"type": "object"},
                         "body": {"type": "string"},
+                        "multipart": _MULTIPART_SCHEMA,
                     },
                 },
             },
@@ -273,6 +354,7 @@ class HttpReplayTool(BaseTool):
         base_headers_raw = args.get("headers") if isinstance(args.get("headers"), dict) else {}
         base_headers = {str(k): str(v) for k, v in base_headers_raw.items() if v is not None}
         base_body = str(args.get("body") or "")
+        base_multipart = args.get("multipart") if isinstance(args.get("multipart"), dict) else None
 
         raw_list = args.get("requests")
         if not raw_list:
@@ -283,6 +365,7 @@ class HttpReplayTool(BaseTool):
                     "method": base_method,
                     "headers": base_headers,
                     "body": base_body,
+                    "multipart": base_multipart,
                 }
             ]
         elif isinstance(raw_list, list):
@@ -308,16 +391,21 @@ class HttpReplayTool(BaseTool):
                         "url": str(item.get("url") or base_url).strip(),
                         "method": str(item.get("method") or base_method).strip().upper(),
                         "headers": merged_headers,
-                        "body": str(item["body"]) if "body" in item and item["body"] is not None else base_body,
+                        "body": str(item["body"])
+                        if "body" in item and item["body"] is not None
+                        else base_body,
+                        "multipart": (
+                            item["multipart"]
+                            if isinstance(item.get("multipart"), dict)
+                            else base_multipart
+                        ),
                     }
                 )
         else:
             return [], "requests 必须为数组"
 
         for spec in specs:
-            if not spec["url"].startswith(("http://", "https://")) and not has_handle(
-                spec["url"]
-            ):
+            if not spec["url"].startswith(("http://", "https://")) and not has_handle(spec["url"]):
                 return [], f"请求 `{spec['label']}` 的 URL 必须以 http:// 或 https:// 开头"
             if spec["method"] not in _ALLOWED_METHODS:
                 return [], f"请求 `{spec['label']}` 的 HTTP 方法不受支持: {spec['method']}"
@@ -337,16 +425,21 @@ class HttpReplayTool(BaseTool):
         transport: str = "httpx",
     ) -> list[dict[str, Any]]:
         if transport == "curl":
-            return await self._execute_batch_curl(
-                specs,
-                concurrency=concurrency,
-                timeout=timeout,
-                follow_redirects=follow_redirects,
-                detected_js_pages=detected_js_pages,
-                wall_timeout=wall_timeout,
-                max_response_bytes=max_response_bytes,
-                capture_raw=capture_raw,
-            )
+            if any(isinstance(s.get("multipart"), dict) for s in specs):
+                # curl 分支没有 multipart 构造能力（需要落临时文件再 -F name=@file）；
+                # 有上传体时强制走 httpx，避免静默降级成一个没有 body 的请求。
+                transport = "httpx"
+            else:
+                return await self._execute_batch_curl(
+                    specs,
+                    concurrency=concurrency,
+                    timeout=timeout,
+                    follow_redirects=follow_redirects,
+                    detected_js_pages=detected_js_pages,
+                    wall_timeout=wall_timeout,
+                    max_response_bytes=max_response_bytes,
+                    capture_raw=capture_raw,
+                )
         httpx_mod = load_httpx()
         sem = asyncio.Semaphore(concurrency)
 
@@ -356,11 +449,24 @@ class HttpReplayTool(BaseTool):
             async def _stream_request() -> dict[str, Any]:
                 chunks = bytearray()
                 truncated = False
+                mp = _multipart_parts(spec)
+                if mp is not None:
+                    data, files = mp
+                    # httpx 会自己生成 boundary；手工 Content-Type 会把它覆盖坏
+                    send_headers = {
+                        k: v for k, v in spec["headers"].items() if k.lower() != "content-type"
+                    }
+                    send_kwargs: dict[str, Any] = {"data": data, "files": files}
+                else:
+                    send_headers = spec["headers"]
+                    send_kwargs = {
+                        "content": spec["body"].encode("utf-8") if spec["body"] else None
+                    }
                 async with client.stream(
                     spec["method"],
                     spec["url"],
-                    headers=spec["headers"],
-                    content=spec["body"].encode("utf-8") if spec["body"] else None,
+                    headers=send_headers,
+                    **send_kwargs,
                 ) as resp:
                     async for chunk in resp.aiter_bytes(chunk_size=_STREAM_CHUNK_SIZE):
                         remaining = max_response_bytes - len(chunks)
@@ -402,7 +508,7 @@ class HttpReplayTool(BaseTool):
                         "body_preview": redacted_body,
                     }
                     if capture_raw:
-                        item["_raw_body"] = raw_text[: max_response_bytes]
+                        item["_raw_body"] = raw_text[:max_response_bytes]
                         item["_raw_headers"] = {str(k): str(v) for k, v in resp.headers.items()}
                     if spec.get("_write_probe"):
                         item["write_probe"] = True
@@ -491,8 +597,9 @@ class HttpReplayTool(BaseTool):
             if spec.get("_write_probe"):
                 item["write_probe"] = True
             if detected_js_pages is not None and item.get("_raw_body"):
-                ext = self._extract_external_js_urls(item.get("final_url") or item["url"],
-                                                     item["_raw_body"])
+                ext = self._extract_external_js_urls(
+                    item.get("final_url") or item["url"], item["_raw_body"]
+                )
                 if ext:
                     detected_js_pages.append({"url": self.redact_text(item["url"]), "scripts": ext})
             if not capture_raw:
@@ -533,7 +640,14 @@ class HttpReplayTool(BaseTool):
     @staticmethod
     def _error_signature(text: str) -> str:
         low = str(text or "").lower()
-        for token in ("access denied", "unauthorized", "forbidden", "exception", "error", "not found"):
+        for token in (
+            "access denied",
+            "unauthorized",
+            "forbidden",
+            "exception",
+            "error",
+            "not found",
+        ):
             if token in low:
                 return token
         return ""
@@ -780,6 +894,7 @@ class HttpReplayTool(BaseTool):
             elif isinstance(node, list):
                 for idx, item in enumerate(node):
                     walk(item, f"{prefix}{idx}.")
+
         walk(payload, "")
         location = ""
         for key, value in headers.items():
@@ -797,9 +912,13 @@ class HttpReplayTool(BaseTool):
             )
         return found
 
-    def _extract_capture(self, spec: dict[str, Any], result: dict[str, Any]) -> list[dict[str, Any]]:
+    def _extract_capture(
+        self, spec: dict[str, Any], result: dict[str, Any]
+    ) -> list[dict[str, Any]]:
         raw_body = str(result.get("_raw_body") or "")
-        raw_headers = result.get("_raw_headers") if isinstance(result.get("_raw_headers"), dict) else {}
+        raw_headers = (
+            result.get("_raw_headers") if isinstance(result.get("_raw_headers"), dict) else {}
+        )
         source = str(spec.get("from") or "body_json").strip().lower()
         payload: Any = None
         if raw_body:
@@ -872,9 +991,7 @@ class HttpReplayTool(BaseTool):
                     parsed = urlparse(value)
                     host = (parsed.hostname or "").lower()
                     path = parsed.path
-                    query_names = sorted(
-                        {k for k in parsed.query.split("&") if k}
-                    )
+                    query_names = sorted({k for k in parsed.query.split("&") if k})
                     query_names = [q.split("=", 1)[0] for q in query_names][:20]
                 actual_label = label if idx == 0 else f"{label}_{idx + 1}"
                 public = VAULT.put(
@@ -1033,9 +1150,11 @@ class HttpReplayTool(BaseTool):
             else:
                 host = (urlparse(raw_url).hostname or "").lower()
                 scope_ok = self._in_scope(host, exact, roots)
-                if (capture_specs or has_handle(str(spec.get("body") or "")) or any(
-                    has_handle(str(v)) for v in (spec.get("headers") or {}).values()
-                )) and not scope_ok:
+                if (
+                    capture_specs
+                    or has_handle(str(spec.get("body") or ""))
+                    or any(has_handle(str(v)) for v in (spec.get("headers") or {}).values())
+                ) and not scope_ok:
                     return {
                         "status": "error",
                         "tool": self.name,
@@ -1231,7 +1350,9 @@ class HttpReplayTool(BaseTool):
                     }
                 )
             if export_format in {"har", "both"}:
-                resp_headers = result.get("headers") if isinstance(result.get("headers"), dict) else {}
+                resp_headers = (
+                    result.get("headers") if isinstance(result.get("headers"), dict) else {}
+                )
                 mime = str(resp_headers.get("content-type") or "")
                 request_entries.append(
                     build_har_entry(
@@ -1305,7 +1426,13 @@ class HttpReplayTool(BaseTool):
             concurrency = 5
         raw_timeout_arg = args.get("timeout")
         try:
-            timeout = max(1.0, min(_READ_TIMEOUT_MAX, float(raw_timeout_arg if raw_timeout_arg is not None else 15.0)))
+            timeout = max(
+                1.0,
+                min(
+                    _READ_TIMEOUT_MAX,
+                    float(raw_timeout_arg if raw_timeout_arg is not None else 15.0),
+                ),
+            )
         except (TypeError, ValueError):
             timeout = _READ_TIMEOUT_MAX
         raw_wall_arg = args.get("wall_timeout")

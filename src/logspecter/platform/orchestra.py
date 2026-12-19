@@ -224,9 +224,7 @@ class WorkerAgent:
                     except Exception as llm_exc:
                         if not executed:
                             degraded = True
-                            executed.extend(
-                                await self._deterministic_fallback(task, engagement_id)
-                            )
+                            executed.extend(await self._deterministic_fallback(task, engagement_id))
                             summary = (
                                 f"LLM 调用失败（{type(llm_exc).__name__}），已执行确定性回退；"
                                 "所有确认类结论仍需独立 Critic 复核。"
@@ -323,9 +321,7 @@ class WorkerAgent:
             "run_id": run["id"],
         }
 
-    async def _deterministic_fallback(
-        self, task: str, engagement_id: str
-    ) -> list[dict[str, Any]]:
+    async def _deterministic_fallback(self, task: str, engagement_id: str) -> list[dict[str, Any]]:
         """无 LLM 时的最小确定性回退：只做安全、低成本的本地/只读动作。"""
         executed: list[dict[str, Any]] = []
 
@@ -342,9 +338,7 @@ class WorkerAgent:
             )
 
         if self.name == "boundary":
-            signals = self.db.list_weak_signals(
-                engagement_id=engagement_id, status="open", limit=5
-            )
+            signals = self.db.list_weak_signals(engagement_id=engagement_id, status="open", limit=5)
             for sig in signals:
                 self.db.upsert_hypothesis(
                     engagement_id=engagement_id,
@@ -352,8 +346,7 @@ class WorkerAgent:
                     auth_realm=sig["auth_realm"],
                     hypothesis_type=(
                         "authz_boundary"
-                        if sig["signal_type"]
-                        in {"open_redirect", "cors_wildcard", "cookie_scope"}
+                        if sig["signal_type"] in {"open_redirect", "cors_wildcard", "cookie_scope"}
                         else "other"
                     ),
                     title=f"Verify {sig['signal_type']} @ {sig['location']}",
@@ -387,9 +380,7 @@ class WorkerAgent:
             return executed
 
         # verify：无 LLM 时不做盲打，直接标记人工复核（保留证据链可追溯）
-        hypotheses = self.db.list_hypotheses(
-            engagement_id=engagement_id, status="open", limit=1
-        )
+        hypotheses = self.db.list_hypotheses(engagement_id=engagement_id, status="open", limit=1)
         for hyp in hypotheses:
             self.db.update_hypothesis(
                 hyp["id"],
@@ -565,16 +556,24 @@ class WebAuditSupervisor:
             # Phase 1+2: Recon 与 CodeAudit 并行（各自独立上下文）
             parallel_tasks: list[tuple[str, Any]] = []
             if urls:
-                parallel_tasks.append(("recon", self._worker("recon", llm).run(
-                    plan["phases"][0]["task"], engagement_id=engagement_id, phase="recon"
-                )))
-            code_phase = next(
-                (p for p in plan["phases"] if p["phase"] == "code_audit"), None
-            )
+                parallel_tasks.append(
+                    (
+                        "recon",
+                        self._worker("recon", llm).run(
+                            plan["phases"][0]["task"], engagement_id=engagement_id, phase="recon"
+                        ),
+                    )
+                )
+            code_phase = next((p for p in plan["phases"] if p["phase"] == "code_audit"), None)
             if local_paths and code_phase is not None:
-                parallel_tasks.append(("code_audit", self._worker("code_audit", llm).run(
-                    code_phase["task"], engagement_id=engagement_id, phase="code_audit"
-                )))
+                parallel_tasks.append(
+                    (
+                        "code_audit",
+                        self._worker("code_audit", llm).run(
+                            code_phase["task"], engagement_id=engagement_id, phase="code_audit"
+                        ),
+                    )
+                )
             if parallel_tasks:
                 await self._emit(
                     engagement_id,
@@ -583,7 +582,9 @@ class WebAuditSupervisor:
                     f"并行派发 {', '.join(name for name, _ in parallel_tasks)} Worker",
                     {"agents": [name for name, _ in parallel_tasks]},
                 )
-                settled = await asyncio.gather(*(t for _, t in parallel_tasks), return_exceptions=True)
+                settled = await asyncio.gather(
+                    *(t for _, t in parallel_tasks), return_exceptions=True
+                )
                 for (name, _), res in zip(parallel_tasks, settled, strict=False):
                     if isinstance(res, Exception):
                         worker_results[name] = {
@@ -779,9 +780,7 @@ class WebAuditSupervisor:
             )
         return self.db.list_hypotheses(engagement_id=engagement_id, status="ALL")
 
-    async def _run_critic(
-        self, engagement_id: str, critic: Critic
-    ) -> list[dict[str, Any]]:
+    async def _run_critic(self, engagement_id: str, critic: Critic) -> list[dict[str, Any]]:
         decided: list[dict[str, Any]] = []
         for hyp in self.db.list_hypotheses(engagement_id=engagement_id, status="ALL"):
             if hyp["status"] in {"ruled_out", "open"}:
@@ -831,9 +830,7 @@ class WebAuditSupervisor:
             return []
         return []
 
-    async def _targeted_rework(
-        self, engagement_id: str, critic: Critic, llm: LLMClient
-    ) -> int:
+    async def _targeted_rework(self, engagement_id: str, critic: Critic, llm: LLMClient) -> int:
         """Critic 驳回后把 ``missing`` 定向回传给 VerifyWorker，最多补证 1 轮。"""
         candidates: list[tuple[dict[str, Any], list[str]]] = []
         for hyp in self.db.list_hypotheses(
@@ -848,7 +845,9 @@ class WebAuditSupervisor:
                 "The independent Critic rejected this hypothesis. Perform ONE targeted "
                 "re-verification round, only to fill the missing evidence. Do not re-run "
                 "checks that already passed and never set confirmed.\n"
-                "Missing evidence:\n- " + "\n- ".join(missing) + "\n\nHypothesis:\n"
+                "Missing evidence:\n- "
+                + "\n- ".join(missing)
+                + "\n\nHypothesis:\n"
                 + json.dumps(hyp, ensure_ascii=False)[:8000]
             )
             res = await self._worker("verify", llm).run(

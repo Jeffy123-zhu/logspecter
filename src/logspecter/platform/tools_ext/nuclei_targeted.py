@@ -185,7 +185,9 @@ class NucleiTargetedTool(BaseCLITool):
         if tags and (tags.startswith("-") or not _SAFE_TAGS_RE.match(tags)):
             return f"非法 tags 参数: {tags}"
         if templates and (
-            templates.startswith("-") or ".." in templates or not _SAFE_TEMPLATES_RE.match(templates)
+            templates.startswith("-")
+            or ".." in templates
+            or not _SAFE_TEMPLATES_RE.match(templates)
         ):
             return f"非法 templates 参数: {templates}"
 
@@ -281,7 +283,9 @@ class NucleiTargetedTool(BaseCLITool):
             tag_list = (
                 [str(t) for t in raw_tags[:10]]
                 if isinstance(raw_tags, list)
-                else [str(raw_tags)] if raw_tags else []
+                else [str(raw_tags)]
+                if raw_tags
+                else []
             )
             extracted = obj.get("extracted-results")
             extracted_clean = (
@@ -297,7 +301,9 @@ class NucleiTargetedTool(BaseCLITool):
                     "severity": sev,
                     "type": str(obj.get("type") or ""),
                     "host": self.redact_text(str(obj.get("host") or "")),
-                    "matched_at": self.redact_text(str(obj.get("matched-at") or obj.get("url") or "")),
+                    "matched_at": self.redact_text(
+                        str(obj.get("matched-at") or obj.get("url") or "")
+                    ),
                     "matcher_name": str(obj.get("matcher-name") or ""),
                     "tags": tag_list,
                     "extracted_results": extracted_clean,
@@ -336,7 +342,11 @@ class NucleiTargetedTool(BaseCLITool):
                         "nuclei_targeted 仅返回候选模板命中结果，请使用 http_replay 对具体端点进行单点"
                         "复核（确认存在真实非公开数据暴露或未鉴权操作）后再决定是否调用 report_finding。"
                     ),
-                    "targets": [c["matched_at"] or c["host"] for c in candidates[:5] if c.get("matched_at") or c.get("host")],
+                    "targets": [
+                        c["matched_at"] or c["host"]
+                        for c in candidates[:5]
+                        if c.get("matched_at") or c.get("host")
+                    ],
                 }
             ]
         return res

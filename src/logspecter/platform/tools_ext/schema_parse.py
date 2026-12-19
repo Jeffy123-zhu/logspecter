@@ -108,7 +108,13 @@ class SchemaParseTool(BaseTool):
         )
 
     async def _fetch(
-        self, client: Any, url: str, headers: dict[str, str], *, method: str = "GET", body: Any = None
+        self,
+        client: Any,
+        url: str,
+        headers: dict[str, str],
+        *,
+        method: str = "GET",
+        body: Any = None,
     ) -> dict[str, Any]:
         try:
             async with client.stream(
@@ -170,10 +176,14 @@ class SchemaParseTool(BaseTool):
                 servers.append(base_url)
 
         schemes_raw = (
-            (spec.get("components") or {}).get("securitySchemes")
-            if isinstance(spec.get("components"), dict)
-            else None
-        ) or spec.get("securityDefinitions") or {}
+            (
+                (spec.get("components") or {}).get("securitySchemes")
+                if isinstance(spec.get("components"), dict)
+                else None
+            )
+            or spec.get("securityDefinitions")
+            or {}
+        )
         auth_schemes: dict[str, Any] = {}
         if isinstance(schemes_raw, dict):
             for name, value in schemes_raw.items():
@@ -191,7 +201,9 @@ class SchemaParseTool(BaseTool):
         for path, node in paths.items():
             if not isinstance(node, dict):
                 continue
-            shared_params = node.get("parameters") if isinstance(node.get("parameters"), list) else []
+            shared_params = (
+                node.get("parameters") if isinstance(node.get("parameters"), list) else []
+            )
             for method in _HTTP_METHODS:
                 operation = node.get(method)
                 if not isinstance(operation, dict):
@@ -228,7 +240,9 @@ class SchemaParseTool(BaseTool):
                         "params": params[:40],
                         "request_body_types": body_types,
                         "security": security if isinstance(security, list) else [],
-                        "responses": sorted(str(k) for k in (operation.get("responses") or {}))[:12],
+                        "responses": sorted(str(k) for k in (operation.get("responses") or {}))[
+                            :12
+                        ],
                     }
                 )
                 if len(endpoints) >= limit:

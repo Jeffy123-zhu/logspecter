@@ -36,8 +36,34 @@ def _as_list(value: Any) -> list[str]:
     return []
 
 
+#: 目标框里常被写成人话，例如 "apple.com (public-facing Apple-owned web services)"。
+#: 匹配器只认裸主机名，所以先把说明尾巴切掉，否则整串既不等于域名也匹配不上通配符，
+#: 目标会静默地掉出 scope（表现为工具返回 blocked_by_policy）。
+_DESCRIPTION_CUT_RE = re.compile(r"[\s(\[<{]")
+
+
+def _strip_description(value: str) -> str:
+    """切掉第一个空白或开括号之后的人类说明文字。
+
+    必须先 ``strip()`` 再切：否则 "  https://x/path" 这种带前导空格的写法会在第一个
+    空白处被切成空串。
+    """
+    text = str(value or "").strip()
+    return _DESCRIPTION_CUT_RE.split(text, 1)[0].strip()
+
+
+def _split_targets(value: str) -> list[str]:
+    """把一条 target 拆成若干条目：先按逗号/分号切，再各自去掉说明尾巴。"""
+    out: list[str] = []
+    for part in re.split(r"[,;]+", str(value or "")):
+        cleaned = _strip_description(part)
+        if cleaned:
+            out.append(cleaned)
+    return out
+
+
 def normalize_host(value: str) -> str:
-    text = str(value or "").strip().lower()
+    text = _strip_description(str(value or "")).lower()
     if not text:
         return ""
     if "://" in text:
@@ -64,7 +90,7 @@ def path_of(value: str) -> str:
 
 
 def _host_matches(pattern: str, host: str) -> bool:
-    pat = str(pattern or "").strip().lower().rstrip(".")
+    pat = _strip_description(str(pattern or "")).lower().rstrip(".")
     target = normalize_host(host)
     if not pat or not target:
         return False
@@ -81,37 +107,37 @@ def host_in_scope(host: str, target_paths: list[str] | tuple[str, ...]) -> bool:
     if candidate in {"127.0.0.1", "localhost", "::1"}:
         return True
     for target in target_paths or []:
-        raw = str(target or "").strip()
-        if not raw:
-            continue
-        # local paths / CIDRs are not live-host mappings
-        if raw.startswith("/") or raw.startswith(".") or "\\" in raw:
-            continue
-        if "/" in raw and not raw.startswith(("http://", "https://")):
-            with contextlib.suppress(ValueError):
-                network = ipaddress.ip_network(raw, strict=False)
-                if ipaddress.ip_address(candidate) in network:
+        for raw in _split_targets(target):
+            if not raw:
+                continue
+            # local paths / CIDRs are not live-host mappings
+            if raw.startswith("/") or raw.startswith(".") or "\\" in raw:
+                continue
+            if "/" in raw and not raw.startswith(("http://", "https://")):
+                with contextlib.suppress(ValueError):
+                    network = ipaddress.ip_network(raw, strict=False)
+                    if ipaddress.ip_address(candidate) in network:
+                        return True
+                continue
+            if raw.startswith(("http://", "https://", "//")):
+                base = normalize_host(raw)
+                if base and (candidate == base or candidate.endswith("." + base)):
                     return True
-            continue
-        if raw.startswith(("http://", "https://", "//")):
+                continue
+            if "*" in raw:
+                if _host_matches(raw, candidate):
+                    return True
+                continue
+            try:
+                ipaddress.ip_address(candidate)
+                if candidate == normalize_host(raw):
+                    return True
+                continue
+            except ValueError:
+                pass
             base = normalize_host(raw)
             if base and (candidate == base or candidate.endswith("." + base)):
                 return True
-            continue
-        if "*" in raw:
-            if _host_matches(raw, candidate):
-                return True
-            continue
-        try:
-            ipaddress.ip_address(candidate)
-            if candidate == normalize_host(raw):
-                return True
-            continue
-        except ValueError:
-            pass
-        base = normalize_host(raw)
-        if base and (candidate == base or candidate.endswith("." + base)):
-            return True
     return False
 
 
@@ -321,9 +347,7 @@ def url_block_reason(policy: EngagementPolicy, engagement_id: str, url: str) -> 
     return ""
 
 
-def asset_policy_blocked(
-    policy: EngagementPolicy, engagement_id: str, value: str
-) -> str:
+def asset_policy_blocked(policy: EngagementPolicy, engagement_id: str, value: str) -> str:
     host = normalize_host(value)
     if host and policy.host_excluded(host):
         return f"excluded host: {host}"

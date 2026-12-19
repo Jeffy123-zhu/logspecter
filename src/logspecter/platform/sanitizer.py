@@ -147,11 +147,7 @@ def sanitize_context(
     escaped = _DELIMITER_SPOOF_RE.sub("[FILTERED_TAG]", redacted)
     env_hint = infer_environment_hint(source, json_path, escaped)
 
-    wrapped = (
-        "<UNTRUSTED_LOG_DATA>\n"
-        f"{escaped}\n"
-        "</UNTRUSTED_LOG_DATA>"
-    )
+    wrapped = f"<UNTRUSTED_LOG_DATA>\n{escaped}\n</UNTRUSTED_LOG_DATA>"
     return SanitizedPayload(
         sanitized_context=escaped,
         wrapped_for_llm=wrapped,

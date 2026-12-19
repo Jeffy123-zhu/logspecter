@@ -219,7 +219,11 @@ class AuthMatrixTool(BaseTool):
                     raw = bytes(chunks)
                     text = raw.decode("utf-8", errors="replace")
                     title_match = _TITLE_RE.search(text)
-                    title = re.sub(r"\s+", " ", title_match.group(1)).strip()[:120] if title_match else ""
+                    title = (
+                        re.sub(r"\s+", " ", title_match.group(1)).strip()[:120]
+                        if title_match
+                        else ""
+                    )
                     return {
                         "ok": True,
                         "identity": identity["label"],
@@ -259,9 +263,7 @@ class AuthMatrixTool(BaseTool):
                 "verdict": "anonymous_accessible",
                 "reason": "匿名身份可访问，但未提供已认证身份基线",
             }
-        protected = [
-            r for r in auth_rows if 200 <= int(r.get("status_code") or 0) < 300
-        ]
+        protected = [r for r in auth_rows if 200 <= int(r.get("status_code") or 0) < 300]
         if anon is not None and anon_ok and protected:
             anon_hash = str(anon.get("body_hash") or "")
             diffs = [r for r in protected if str(r.get("body_hash") or "") != anon_hash]
@@ -280,8 +282,11 @@ class AuthMatrixTool(BaseTool):
                 "verdict": "anonymous_accessible",
                 "reason": "匿名与已认证返回相同内容，可能为公开数据，需结合业务语义判断",
             }
-        if anon is not None and anon_ok and auth_rows and all(
-            int(r.get("status_code") or 0) in {401, 403} for r in auth_rows if r.get("ok")
+        if (
+            anon is not None
+            and anon_ok
+            and auth_rows
+            and all(int(r.get("status_code") or 0) in {401, 403} for r in auth_rows if r.get("ok"))
         ):
             return {
                 "verdict": "inverted_access",

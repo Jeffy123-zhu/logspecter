@@ -71,6 +71,7 @@ STDIN_SENTINEL = "-"
 class CompressionBombError(RuntimeError):
     """压缩输入超过解压体积或膨胀比上限，触发防 OOM 熔断。"""
 
+
 _COMPRESSED_SUFFIXES = {".gz": "gzip", ".tgz": "gzip", ".bz2": "bz2", ".xz": "xz", ".lzma": "xz"}
 #: 遍历目录时默认纳入的日志文件后缀。
 DEFAULT_LOG_SUFFIXES = (

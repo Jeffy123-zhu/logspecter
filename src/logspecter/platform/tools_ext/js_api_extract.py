@@ -51,6 +51,7 @@ def _extract_config_hits(text: str, label: str) -> list[dict[str, Any]]:
             break
     return hits
 
+
 _REMOTE_CONNECT_TIMEOUT_MAX = 8.0
 _REMOTE_READ_TIMEOUT_MAX = 15.0
 _REMOTE_WRITE_TIMEOUT_MAX = 10.0
@@ -59,18 +60,10 @@ _REMOTE_WALL_TIMEOUT_MAX = 25.0
 _REMOTE_MAX_BYTES = 1_572_864
 _SOURCE_MAP_MAX_BYTES = 20 * 1024 * 1024
 _REMOTE_CHUNK_SIZE = 16384
-_SCRIPT_TAG_RE = re.compile(
-    r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL
-)
-_SRC_ATTR_RE = re.compile(
-    r"""\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))""", re.IGNORECASE
-)
-_TYPE_ATTR_RE = re.compile(
-    r"""\btype\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))""", re.IGNORECASE
-)
-_SOURCEMAP_URL_RE = re.compile(
-    r"(?://|/\*)[ \t]*[#@][ \t]*sourceMappingURL=([^\s*]+)"
-)
+_SCRIPT_TAG_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.IGNORECASE | re.DOTALL)
+_SRC_ATTR_RE = re.compile(r"""\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))""", re.IGNORECASE)
+_TYPE_ATTR_RE = re.compile(r"""\btype\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))""", re.IGNORECASE)
+_SOURCEMAP_URL_RE = re.compile(r"(?://|/\*)[ \t]*[#@][ \t]*sourceMappingURL=([^\s*]+)")
 _ANALYTICS_SCRIPT_DOMAINS = (
     "google-analytics.com",
     "googletagmanager.com",
@@ -120,9 +113,7 @@ _API_PATH_RE = re.compile(
     r"([\"'`])(/(?:api|v[0-9]+|graphql|rest|auth|oauth|oauth2|admin|internal|rpc|webhook|webhooks|ws|wss|public|private|users?|accounts?|sessions?|tokens?|health|metrics|orders?|payments?)(?:/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%${}-]*)?)\1",
     re.IGNORECASE,
 )
-_GENERIC_ROUTE_RE = re.compile(
-    r"([\"'`])(/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9._~:${}-]+)+)\1"
-)
+_GENERIC_ROUTE_RE = re.compile(r"([\"'`])(/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9._~:${}-]+)+)\1")
 _FULL_URL_RE = re.compile(
     r"([\"'`])(https?://[A-Za-z0-9.-]+(?::\d+)?(?:/[A-Za-z0-9._~:/?#[\]@!$&'()*+,;=%${}-]*)?)\1"
 )
@@ -351,7 +342,9 @@ class JsApiExtractTool(BaseTool):
         for idx, content in enumerate(contents):
             if not isinstance(content, str) or not content:
                 continue
-            raw_name = str(sources[idx]) if idx < len(sources) and sources[idx] else f"source_{idx}.js"
+            raw_name = (
+                str(sources[idx]) if idx < len(sources) and sources[idx] else f"source_{idx}.js"
+            )
             rel = re.sub(r"^[a-zA-Z]+://", "", raw_name).replace("\\", "/").lstrip("/")
             parts = [
                 re.sub(r'[<>:"|?*\x00-\x1f]', "_", p)
@@ -414,9 +407,7 @@ class JsApiExtractTool(BaseTool):
                         if loc not in existing["locations"] and len(existing["locations"]) < 5:
                             existing["locations"].append(loc)
 
-        def _parse_sourcemap_text(
-            raw_map: str, label: str, *, truncated: bool = False
-        ) -> None:
+        def _parse_sourcemap_text(raw_map: str, label: str, *, truncated: bool = False) -> None:
             nonlocal sources_written
             try:
                 sm = json.loads(raw_map)
@@ -437,9 +428,7 @@ class JsApiExtractTool(BaseTool):
                 return
             sources = sm.get("sources") if isinstance(sm.get("sources"), list) else []
             contents = (
-                sm.get("sourcesContent")
-                if isinstance(sm.get("sourcesContent"), list)
-                else []
+                sm.get("sourcesContent") if isinstance(sm.get("sourcesContent"), list) else []
             )
             sourcemaps.append(
                 {
@@ -449,9 +438,7 @@ class JsApiExtractTool(BaseTool):
                     "has_sources_content": any(isinstance(c, str) for c in contents),
                 }
             )
-            written, hits = self._write_sources(
-                extract_dir, label, sources, contents, parse_errors
-            )
+            written, hits = self._write_sources(extract_dir, label, sources, contents, parse_errors)
             sources_written += written
             config_findings.extend(hits)
             for idx, content in enumerate(contents):
@@ -578,7 +565,11 @@ class JsApiExtractTool(BaseTool):
                             if type_m
                             else ""
                         )
-                        if script_type in {"application/ld+json", "application/json", "text/template"}:
+                        if script_type in {
+                            "application/ld+json",
+                            "application/json",
+                            "text/template",
+                        }:
                             continue
                         if inline_code:
                             inline_idx += 1
@@ -706,7 +697,12 @@ class JsApiExtractTool(BaseTool):
             }
         target = ctx.resolve_target(raw_target)
         if not target.exists():
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": f"路径不存在: {target}"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": f"路径不存在: {target}",
+            }
 
         files = self._collect_files(target, include_maps=include_maps, max_files=max_files)
         aggregated: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
@@ -759,9 +755,7 @@ class JsApiExtractTool(BaseTool):
                     continue
                 sources = sm.get("sources") if isinstance(sm.get("sources"), list) else []
                 contents = (
-                    sm.get("sourcesContent")
-                    if isinstance(sm.get("sourcesContent"), list)
-                    else []
+                    sm.get("sourcesContent") if isinstance(sm.get("sourcesContent"), list) else []
                 )
                 sourcemaps.append(
                     {

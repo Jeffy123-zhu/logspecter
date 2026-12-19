@@ -2,11 +2,93 @@
 
 from __future__ import annotations
 
+import contextlib
+import os
+import tempfile
 from typing import Any, ClassVar
 from urllib.parse import urlparse
 
 from logspecter.platform.policy import blocked_result, policy_for_engagement, url_block_reason
 from logspecter.platform.tools import BaseTool, ToolContext
+
+#: 常见的 Chrome 远程调试端口。CDP 优先能避开 Chromium 冷启动不稳的问题，
+#: 并且直接复用操作员已登录的会话，不用重新登录。
+_CDP_PROBE_PORTS = (9222, 9223, 9224)
+
+
+def find_local_cdp_url(timeout: float = 0.4) -> str:
+    """探测本机是否已有开着调试端口的 Chrome，返回可用的 CDP 基址。
+
+    命中条件是该端口返回合法 JSON 且带 ``webSocketDebuggerUrl`` —— 只看端口能不能连
+    会把普通 HTTP 服务误判成 DevTools。
+    """
+    import json as _json
+    import urllib.request
+
+    for port in _CDP_PROBE_PORTS:
+        url = f"http://127.0.0.1:{port}/json/version"
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as resp:
+                data = _json.loads(resp.read().decode("utf-8", "replace"))
+        except Exception:
+            continue
+        if isinstance(data, dict) and data.get("webSocketDebuggerUrl"):
+            return f"http://127.0.0.1:{port}"
+    return ""
+
+
+_PW_TEMP_CACHE: str = ""
+
+
+def ensure_playwright_temp() -> str:
+    """给 Playwright 指定一个确定可写的临时目录，返回该路径。
+
+    Chromium 在 launch/connect 时会建临时 artifacts 目录，只读或受限的 %TEMP% 会让它
+    抛 ``EPERM: mkdtemp``。
+
+    **不要用 ``NamedTemporaryFile`` 去探测 %TEMP% 可写性** —— 在会拦截文件创建的受限
+    环境里，这个"探测"本身就会阻塞住（实测挂死超过 100 秒），比原来的错误更难诊断。
+    这里直接选一个必然可写的位置：优先 ``LOGSPECTER_BROWSER_TEMP``，否则工作目录下的
+    ``.playwright-tmp``。
+
+    另外必须清掉 ``tempfile.tempdir`` 的缓存（它是首次调用时算出来的），否则 Python 侧
+    仍会去那个不可写的位置建目录。
+    """
+    global _PW_TEMP_CACHE
+    if _PW_TEMP_CACHE:
+        return _PW_TEMP_CACHE
+
+    override = os.environ.get("LOGSPECTER_BROWSER_TEMP", "").strip()
+    candidates: list[str] = []
+    if override:
+        candidates.append(override)
+    # tempfile.gettempdir() 会实际验证候选目录可写（它会建一个测试文件），
+    # 比手工探测更可靠，也不会像 NamedTemporaryFile 那样在受限环境里阻塞。
+    with contextlib.suppress(FileNotFoundError, OSError):
+        candidates.append(tempfile.gettempdir())
+    candidates.append(os.path.join(os.getcwd(), ".playwright-tmp"))
+
+    chosen = ""
+    for cand in candidates:
+        if not cand:
+            continue
+        try:
+            os.makedirs(cand, exist_ok=True)
+            chosen = cand
+            break
+        except OSError:
+            continue
+    if not chosen:
+        raise RuntimeError(
+            "找不到可写的临时目录供 Playwright 使用；请设置 LOGSPECTER_BROWSER_TEMP "
+            "指向一个可写路径（例如仓库内的 artifacts/pw-tmp）"
+        )
+
+    os.environ["TEMP"] = chosen
+    os.environ["TMP"] = chosen
+    tempfile.tempdir = chosen
+    _PW_TEMP_CACHE = chosen
+    return chosen
 
 
 class BrowserCaptureTool(BaseTool):
@@ -30,6 +112,28 @@ class BrowserCaptureTool(BaseTool):
             "wait_ms": {"type": "integer", "default": 2500},
             "max_requests": {"type": "integer", "default": 100},
             "headless": {"type": "boolean", "default": True},
+            "cdp_url": {
+                "type": "string",
+                "default": "",
+                "description": (
+                    "Attach to an already-running Chrome over CDP instead of launching a fresh "
+                    "browser, e.g. http://127.0.0.1:9222. Use this when the target needs a logged-in "
+                    "session: the operator signs in once in their own browser, then this reuses that "
+                    "profile's cookies and captures the authenticated XHR/Fetch/GraphQL traffic. "
+                    "The operator's browser is left open. Leave empty to auto-probe 9222-9224 when "
+                    "prefer_cdp is true."
+                ),
+            },
+            "prefer_cdp": {
+                "type": "boolean",
+                "default": True,
+                "description": (
+                    "When cdp_url is empty, probe local ports 9222-9224 for a running Chrome "
+                    "DevTools endpoint and attach to it before falling back to a headless launch. "
+                    "CDP attach is the reliable path: it never cold-starts Chromium, and it reuses "
+                    "the operator's existing login. Set false to force a fresh headless browser."
+                ),
+            },
         },
         "required": ["url"],
     }
@@ -55,7 +159,12 @@ class BrowserCaptureTool(BaseTool):
     def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         url = str(args.get("url") or "").strip()
         if not url.startswith(("http://", "https://")):
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "仅支持 http(s) URL"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "仅支持 http(s) URL",
+            }
         policy = policy_for_engagement(ctx)
         reason = url_block_reason(policy, ctx.engagement_id, url)
         if reason:
@@ -76,10 +185,32 @@ class BrowserCaptureTool(BaseTool):
         seen: set[str] = set()
         max_requests = max(1, min(500, int(args.get("max_requests", 100) or 100)))
         wait_ms = max(500, min(15000, int(args.get("wait_ms", 2500) or 2500)))
+        cdp_url = str(args.get("cdp_url") or "").strip()
+        prefer_cdp = args.get("prefer_cdp")
+        if prefer_cdp is None:
+            prefer_cdp = True
+        cdp_source = "explicit"
+        if not cdp_url and prefer_cdp:
+            cdp_url = find_local_cdp_url()
+            cdp_source = "auto-probe" if cdp_url else ""
+        attached = bool(cdp_url)
+        page_created = None
+        # 无论接管还是启动，Playwright 都会建 artifacts 临时目录，所以这一步不能跳过
+        ensure_playwright_temp()
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=bool(args.get("headless", True)))
+            if attached:
+                # 复用操作员已登录的真实浏览器：cookie / storage / 2FA 后的会话都在里面，
+                # 这正是匿名无头抓不到「登录后接口」的原因。
+                browser = pw.chromium.connect_over_cdp(cdp_url)
+            else:
+                browser = pw.chromium.launch(headless=bool(args.get("headless", True)))
             try:
-                page = browser.new_page()
+                if attached and browser.contexts:
+                    context = browser.contexts[0]
+                    page = context.new_page()
+                else:
+                    page = browser.new_page()
+                page_created = page
 
                 def on_request(req: Any) -> None:
                     try:
@@ -112,7 +243,12 @@ class BrowserCaptureTool(BaseTool):
                 page.goto(url, wait_until="domcontentloaded", timeout=30000)
                 page.wait_for_timeout(wait_ms)
             finally:
-                browser.close()
+                # 只关自己开的那个 tab；CDP 模式下绝不关操作员的浏览器
+                if page_created is not None:
+                    with contextlib.suppress(Exception):
+                        page_created.close()
+                if not attached:
+                    browser.close()
 
         persisted = 0
         task_id = str(args.get("task_id") or ctx.engagement_id or "")
@@ -150,6 +286,10 @@ class BrowserCaptureTool(BaseTool):
             "status": "success",
             "tool": self.name,
             "url": self.redact_text(url),
+            "session": "cdp-attached" if attached else "headless-launch",
+            "cdp_source": cdp_source if attached else "",
+            "cdp_url": self.redact_text(cdp_url) if cdp_url else "",
+            "authenticated": attached,
             "requests_count": len(captured),
             "assets_persisted": persisted,
             "requests": captured,

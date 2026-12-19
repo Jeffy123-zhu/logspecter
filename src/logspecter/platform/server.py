@@ -8,6 +8,7 @@ import importlib.util
 import json
 import os
 import re
+import secrets
 import shutil
 import uuid
 from pathlib import Path
@@ -15,9 +16,16 @@ from typing import Any
 
 from sse_starlette.sse import EventSourceResponse
 from starlette.applications import Starlette
-from starlette.datastructures import UploadFile
+from starlette.datastructures import Headers, UploadFile
+from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from starlette.responses import (
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from starlette.routing import Route
 
 from logspecter import __version__
@@ -28,6 +36,11 @@ from logspecter.platform.db import PlatformDB
 from logspecter.platform.event_bus import EventBus
 from logspecter.platform.llm_client import PROVIDER_PRESETS, LLMClient, get_gateway_url
 from logspecter.platform.orchestra import WebAuditSupervisor, build_handoff_package
+from logspecter.platform.programs import (
+    ProgramRegistry,
+    SwitchablePlatformDB,
+    program_from_target,
+)
 from logspecter.platform.tools import DEFAULT_REGISTRY, ToolRunner, reload_tools
 from logspecter.platform.vault import APPROVALS, PENDING_WRITES
 
@@ -40,6 +53,125 @@ _SARIF_LEVEL = {
     "info": "note",
 }
 _SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+
+_TOKEN_ENV = "LOGSPECTER_PLATFORM_TOKEN"
+_TOKEN_COOKIE = "logspecter_session"
+_TOKEN_FILE_SUFFIX = ".token"
+_PUBLIC_PATHS = {"/login", "/favicon.ico", "/api/health"}
+_PUBLIC_PREFIXES = ("/vendor/",)
+
+
+def resolve_platform_token(db_path: str | os.PathLike[str] | None = None) -> str:
+    """Return the platform API token, generating and persisting one when needed.
+
+    Precedence: ``LOGSPECTER_PLATFORM_TOKEN`` -> sibling ``<db>.token`` file -> freshly
+    generated. The generated token is written next to the database with 0600 where the OS
+    allows it; if the data directory is read-only the token stays in memory for the life of
+    the process rather than failing startup.
+    """
+    env_token = (os.environ.get(_TOKEN_ENV) or "").strip()
+    if env_token:
+        return env_token
+    base = Path(db_path) if db_path else Path.home() / ".logspecter" / "platform.db"
+    token_file = base.with_name(base.name + _TOKEN_FILE_SUFFIX)
+    with contextlib.suppress(OSError):
+        if token_file.is_file():
+            existing = token_file.read_text(encoding="utf-8").strip()
+            if existing:
+                return existing
+    token = secrets.token_urlsafe(32)
+    with contextlib.suppress(OSError):
+        token_file.parent.mkdir(parents=True, exist_ok=True)
+        token_file.write_text(token + "\n", encoding="utf-8")
+        with contextlib.suppress(OSError):
+            os.chmod(token_file, 0o600)
+    return token
+
+
+def _login_html(error: str = "", tokenless: bool = False) -> str:
+    message = f'<p class="err">{error}</p>' if error else ""
+    hint = (
+        "<p class=hint>The token is printed by <code>logspecter serve</code> at startup and "
+        "stored in <code>&lt;db&gt;.token</code> next to the database file, or set via "
+        "<code>LOGSPECTER_PLATFORM_TOKEN</code>.</p>"
+    )
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LogSpecter Platform · Sign in</title>
+<style>
+ body{{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b0f17;
+      color:#e6edf3;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}}
+ .card{{background:#131a24;border:1px solid #263141;border-radius:12px;padding:32px;width:min(420px,92vw)}}
+ h1{{font-size:18px;margin:0 0 18px}} input{{width:100%;box-sizing:border-box;padding:10px 12px;
+      border-radius:8px;border:1px solid #2c3a4d;background:#0d141d;color:#e6edf3;font-size:14px}}
+ button{{margin-top:14px;width:100%;padding:10px;border-radius:8px;border:0;background:#2f6feb;
+      color:#fff;font-size:14px;font-weight:600;cursor:pointer}} .err{{color:#f85149;font-size:13px}}
+ .hint{{color:#7d8590;font-size:12px;line-height:1.5;margin-top:16px}} code{{background:#0d141d;
+      padding:1px 5px;border-radius:4px}}
+</style></head><body>
+<div class="card">
+  <h1>LogSpecter Platform</h1>
+  {message}
+  <form method="post" action="/login">
+    <input type="password" name="token" placeholder="Platform token" autocomplete="current-password" autofocus>
+    <button type="submit">Sign in</button>
+  </form>
+  {hint}
+</div></body></html>"""
+
+
+class PlatformAuthMiddleware:
+    """Bearer-token / session-cookie gate for the whole ASGI tree.
+
+    Implemented as raw ASGI rather than ``BaseHTTPMiddleware``: the SSE routes stream, and
+    the base middleware buffers the response body, which would break them.
+    """
+
+    def __init__(self, app: Any, token: str) -> None:
+        self.app = app
+        self.token = token
+
+    @staticmethod
+    def _cookie_token(header: str) -> str:
+        for part in header.split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == _TOKEN_COOKIE:
+                return value
+        return ""
+
+    def _supplied(self, headers: Headers) -> str:
+        auth = headers.get("authorization", "")
+        if auth[:7].lower() == "bearer ":
+            candidate = auth[7:].strip()
+            if candidate:
+                return candidate
+        return self._cookie_token(headers.get("cookie", ""))
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path") or "/"
+        if path in _PUBLIC_PATHS or any(path.startswith(p) for p in _PUBLIC_PREFIXES):
+            await self.app(scope, receive, send)
+            return
+        if secrets.compare_digest(self._supplied(Headers(scope=scope)), self.token):
+            await self.app(scope, receive, send)
+            return
+        if path.startswith("/api/"):
+            response: Response = JSONResponse(
+                {
+                    "error": "unauthorized",
+                    "detail": "missing or invalid platform token; send "
+                    "'Authorization: Bearer <token>' or sign in at /login",
+                },
+                status_code=401,
+                headers={"WWW-Authenticate": 'Bearer realm="logspecter"'},
+            )
+        else:
+            response = RedirectResponse("/login", status_code=303)
+        await response(scope, receive, send)
 
 
 def _safe_filename(name: str) -> str:
@@ -133,9 +265,7 @@ def _build_sarif(eng: dict[str, Any], findings: list[dict[str, Any]]) -> dict[st
 
 
 def _build_markdown(eng: dict[str, Any], findings: list[dict[str, Any]]) -> str:
-    confirmed = [
-        f for f in findings if f["verdict"] in {"CONFIRMED_SECRET", "CONFIRMED_VULN"}
-    ]
+    confirmed = [f for f in findings if f["verdict"] in {"CONFIRMED_SECRET", "CONFIRMED_VULN"}]
     review = [f for f in findings if f["verdict"] == "NEEDS_REVIEW"]
     recon = [f for f in findings if f["verdict"] == "RECON_NOTE"]
     fps = [f for f in findings if f["verdict"] == "FALSE_POSITIVE"]
@@ -196,30 +326,67 @@ def create_app(
     db_path: str | os.PathLike[str] | None = None,
     *,
     sse_keepalive_seconds: float = 10.0,
+    token: str | None = None,
 ) -> Starlette:
     """构建 LogSpecter Platform Starlette ASGI 应用。"""
-    db = PlatformDB(db_path=db_path)
+    auth_token = token or resolve_platform_token(db_path)
+    # 两种模式：
+    #   db_path 显式给出 -> 单库模式（测试与 --db-path 显式覆盖走这里，行为不变）
+    #   db_path 未给出   -> 多公司模式，每个 programme 一个独立数据库文件
+    registry: ProgramRegistry | None = None
+    if db_path is None:
+        registry = ProgramRegistry()
+        db = SwitchablePlatformDB(registry)
+    else:
+        db = PlatformDB(db_path=db_path)
     db.recover_stale_tool_executions()
     bus = EventBus(db)
     orchestrator = Orchestrator(db, bus)
-    workspace_root = db.db_path.parent / "workspace"
+    # 多公司模式下 workspace 用固定根，避免跟着"当前公司"漂移。
+    # 位置跟着 programmes 根走：受限环境里 ~/.logspecter 可能不可写。
+    workspace_root = (
+        registry.root / "_workspace" if registry is not None else db.db_path.parent / "workspace"
+    )
     uploads_root = workspace_root / "uploads"
     uploads_root.mkdir(parents=True, exist_ok=True)
     tasks: set[asyncio.Task[Any]] = set()
 
+    #: 主事件循环。同步工具（ToolRunner 跑在线程池）调回调时本线程没有 running loop，
+    #: 直接 asyncio.create_task 会抛 "no running event loop"。这里抓住主循环，用
+    #: call_soon_threadsafe 把创建任务的动作切回主循环线程。
+    main_loop: asyncio.AbstractEventLoop | None = None
+
+    def _spawn_on_main_loop(coro: Any) -> None:
+        def _create() -> None:
+            task = asyncio.create_task(coro)
+            tasks.add(task)
+            task.add_done_callback(tasks.discard)
+
+        loop = main_loop
+        if loop is None:
+            with contextlib.suppress(RuntimeError):
+                loop = asyncio.get_running_loop()
+        if loop is None or loop.is_closed():
+            coro.close()
+            return
+        try:
+            running = asyncio.get_running_loop()
+        except RuntimeError:
+            running = None
+        if running is loop:
+            _create()
+        else:
+            loop.call_soon_threadsafe(_create)
+
     def _spawn_engagement(engagement_id: str) -> None:
-        task = asyncio.create_task(orchestrator.run_engagement(engagement_id))
-        tasks.add(task)
-        task.add_done_callback(tasks.discard)
+        _spawn_on_main_loop(orchestrator.run_engagement(engagement_id))
 
     web_supervisor: WebAuditSupervisor | None = None
 
     def _spawn_web_audit(engagement_id: str) -> None:
         if web_supervisor is None:
             return
-        task = asyncio.create_task(web_supervisor.run(engagement_id))
-        tasks.add(task)
-        task.add_done_callback(tasks.discard)
+        _spawn_on_main_loop(web_supervisor.run(engagement_id))
 
     tool_runner = ToolRunner(
         db,
@@ -236,6 +403,48 @@ def create_app(
         if not html_path.is_file():
             return HTMLResponse("<h1>LogSpecter Platform static UI missing</h1>", status_code=500)
         return HTMLResponse(html_path.read_text(encoding="utf-8"))
+
+    #: 一年。不设 max_age 就是 session cookie，浏览器一关就得重新登录 —— 那才是
+    #: "每次都要输 token"的真正原因。
+    _TOKEN_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
+
+    def _auto_login_enabled() -> bool:
+        raw = os.environ.get("LOGSPECTER_AUTO_LOGIN", "1").strip().lower()
+        return raw not in {"0", "false", "off", "no"}
+
+    def _is_loopback(request: Request) -> bool:
+        host = (request.client.host if request.client else "") or ""
+        return host in {"127.0.0.1", "::1", "localhost"}
+
+    def _issue_token_cookie(response: Response, request: Request) -> Response:
+        response.set_cookie(
+            _TOKEN_COOKIE,
+            auth_token,
+            httponly=True,
+            samesite="strict",
+            path="/",
+            max_age=_TOKEN_COOKIE_MAX_AGE,
+            secure=request.url.scheme == "https",
+        )
+        return response
+
+    async def login_endpoint(request: Request) -> Response:
+        """Token sign-in.
+
+        本机访问直接签发票据并跳转 —— 单用户桌面工具，本机再让人抄一串 40 位 token 没有
+        实际安全收益（同一台机器上的进程本来就能读到 <db>.token 文件）。非本机访问仍然
+        走表单，避免把 token 暴露给网络上的其他人。
+        用 ``LOGSPECTER_AUTO_LOGIN=0`` 可以强制回到手工登录。
+        """
+        if request.method != "POST":
+            if _auto_login_enabled() and _is_loopback(request):
+                return _issue_token_cookie(RedirectResponse("/", status_code=303), request)
+            return HTMLResponse(_login_html())
+        form = await request.form()
+        candidate = str(form.get("token") or "").strip()
+        if not candidate or not secrets.compare_digest(candidate, auth_token):
+            return HTMLResponse(_login_html("Invalid token."), status_code=401)
+        return _issue_token_cookie(RedirectResponse("/", status_code=303), request)
 
     async def serve_vendor_asset(request: Request) -> Response:
         filename = str(request.path_params.get("filename") or "")
@@ -257,6 +466,16 @@ def create_app(
     async def health(request: Request) -> JSONResponse:
         cfg = db.get_active_llm_config()
         client = LLMClient.from_config(cfg)
+        # 探活要能被桌面启动器 / 监控在未认证时调用（scripts/start_all.ps1 依赖
+        # /api/health 的 tools_count 判断服务是否已就绪），但完整环境信息只给认证调用方。
+        if not _request_authenticated(request):
+            return JSONResponse(
+                {
+                    "status": "ok",
+                    "version": __version__,
+                    "tools_count": len(tool_runner.registry.list_specs()),
+                }
+            )
         dependencies = {
             "playwright": importlib.util.find_spec("playwright") is not None,
             "git": bool(shutil.which("git")),
@@ -545,9 +764,7 @@ def create_app(
                     if await request.is_disconnected():
                         break
                     try:
-                        kind, payload = await asyncio.wait_for(
-                            queue.get(), timeout=keepalive_sec
-                        )
+                        kind, payload = await asyncio.wait_for(queue.get(), timeout=keepalive_sec)
                     except (asyncio.TimeoutError, TimeoutError):
                         if await request.is_disconnected():
                             break
@@ -594,6 +811,8 @@ def create_app(
         name = ""
         objective = ""
         target_paths: list[str] = []
+        #: web scope。黑盒任务没有本地文件，靠它把 URL 声明成测试目标而不是代码仓库。
+        web_policy: dict[str, Any] | None = None
 
         if "multipart/form-data" in content_type:
             form = await request.form()
@@ -621,11 +840,23 @@ def create_app(
             if isinstance(raw_paths, str):
                 raw_paths = [raw_paths]
             target_paths = [str(p).strip() for p in raw_paths if str(p).strip()]
+            if isinstance(body.get("policy"), dict):
+                web_policy = body["policy"]
+            target_urls = body.get("target_urls") or []
+            if isinstance(target_urls, str):
+                target_urls = [target_urls]
+            target_urls = [str(u).strip() for u in target_urls if str(u).strip()]
+            if target_urls and web_policy is None:
+                # 便捷写法：target_urls 自动折算成「这些主机在 scope 内」的策略
+                web_policy = {"targets": target_urls}
+                target_paths = target_paths + target_urls
 
-        # 支持直接在路径框填入 Git 仓库 URL：先克隆再扫描
+        # 支持直接在路径框填入 Git 仓库 URL：先克隆再扫描。
+        # 但调用方显式给了 web scope（policy / target_urls）时，URL 是测试目标而不是代码
+        # 仓库 —— 黑盒任务本来就没有本地文件可扫。
         final_paths: list[str] = []
         for entry in target_paths:
-            if entry.startswith(("https://", "http://")):
+            if entry.startswith(("https://", "http://")) and not web_policy:
                 clone_res = await tool_runner.execute(
                     "git_clone_repo", {"repo_url": entry}, source="task"
                 )
@@ -640,7 +871,7 @@ def create_app(
             else:
                 final_paths.append(entry)
 
-        if not final_paths:
+        if not final_paths and not web_policy:
             return JSONResponse(
                 {"error": "请至少上传一个文件、填写本地路径或提供 Git 仓库 URL"},
                 status_code=400,
@@ -653,11 +884,23 @@ def create_app(
 
         cfg = db.get_active_llm_config()
         llm_enabled = LLMClient.from_config(cfg).enabled
+        # 多公司模式：默认把新任务建在"当前公司"里。
+        # 只有显式开了 LOGSPECTER_AUTO_PROGRAM 才按目标域名自动开新公司 —— 否则一个
+        # 客户的上百个根域会被撕成上百个空壳库，读写路径就此错位。
+        if registry is not None and os.environ.get(
+            "LOGSPECTER_AUTO_PROGRAM", ""
+        ).strip().lower() in {"1", "true", "on"}:
+            hints = target_paths + (web_policy or {}).get("targets", [])
+            derived = program_from_target(list(hints))
+            if derived:
+                registry.set_current(registry.ensure(derived, name=derived)["id"])
+
         eng = db.create_engagement(
             name=name,
             objective=objective,
             target_paths=final_paths,
             triage_engine="openai" if llm_enabled else "heuristic",
+            policy=web_policy,
         )
         _spawn_engagement(eng["id"])
         return JSONResponse(eng, status_code=201)
@@ -936,6 +1179,242 @@ def create_app(
         )
         return JSONResponse(res)
 
+    # ------------------------------------------------------------------ agent API
+    # 供外部 agent（脚本/CLI/其它编排器）直接驱动，不经过聊天 LLM。
+    # 自主度由 settings.agent_autonomy 控制：off 拒绝 / read_only 只放行侦察类 / full 全放行。
+    _READONLY_TOOLS = frozenset(
+        {
+            "url_harvest",
+            "browser_capture",
+            "browser_inspect",
+            "js_api_extract",
+            "js_bundle_diff",
+            "asset_discover",
+            "schema_parse",
+            "auth_matrix",
+            "code_intel",
+            "arch_radar",
+            "logspecter_scan",
+            "trufflehog_scan",
+            "semgrep_scan",
+            "trivy_scan",
+            "nmap_scan",
+            "git_diff",
+            "oast_observer",
+            "list_workspace_files",
+            "read_workspace_file",
+            # 公司/项目管理只动本地元数据和库文件，不改目标状态，read_only 下也放行
+            "program_manage",
+        }
+    )
+
+    def _autonomy() -> str:
+        return str(db.get_public_settings().get("agent_autonomy") or "read_only")
+
+    def _request_authenticated(request: Request) -> bool:
+        """当前请求是否带了正确的平台 token（Bearer 或会话 cookie）。"""
+        auth = request.headers.get("authorization", "")
+        supplied = auth[7:].strip() if auth[:7].lower() == "bearer " else ""
+        if not supplied:
+            for part in request.headers.get("cookie", "").split(";"):
+                name, _, value = part.strip().partition("=")
+                if name == _TOKEN_COOKIE:
+                    supplied = value
+                    break
+        return bool(supplied) and secrets.compare_digest(supplied, auth_token)
+
+    def _autonomy_denies(tool_name: str, level: str) -> str | None:
+        if level == "full":
+            return None
+        if level == "off":
+            return "agent autonomy is off (set settings.agent_autonomy to read_only or full)"
+        if tool_name not in _READONLY_TOOLS:
+            return (
+                f"tool {tool_name!r} can change target state; current autonomy is "
+                f"'read_only'. Set settings.agent_autonomy=full to allow it."
+            )
+        return None
+
+    async def agent_capabilities(request: Request) -> JSONResponse:
+        level = _autonomy()
+        specs = tool_runner.registry.list_specs()
+        allowed = [s for s in specs if _autonomy_denies(str(s.get("name") or ""), level) is None]
+        return JSONResponse(
+            {
+                "autonomy": level,
+                "autonomy_levels": ["off", "read_only", "full"],
+                "tools_total": len(specs),
+                "tools_allowed": len(allowed),
+                "readonly_allowlist": sorted(_READONLY_TOOLS),
+                "tools": allowed,
+                "load_errors": tool_runner.registry.load_errors,
+            }
+        )
+
+    async def agent_run(request: Request) -> JSONResponse:
+        body: dict[str, Any] = {}
+        with contextlib.suppress(Exception):
+            body = await request.json()
+        tool_name = str(body.get("tool") or "").strip()
+        if not tool_name:
+            return JSONResponse({"error": "missing 'tool'"}, status_code=400)
+        level = _autonomy()
+        denial = _autonomy_denies(tool_name, level)
+        if denial:
+            return JSONResponse(
+                {"error": "denied", "detail": denial, "autonomy": level, "tool": tool_name},
+                status_code=403,
+            )
+        args = body.get("args") if isinstance(body.get("args"), dict) else {}
+        engagement_id = str(body.get("engagement_id") or body.get("task_id") or "").strip()
+        res = await tool_runner.execute(
+            tool_name, args or {}, engagement_id=engagement_id, source="agent"
+        )
+        return JSONResponse({"autonomy": level, "tool": tool_name, "result": res})
+
+    async def agent_state(request: Request) -> JSONResponse:
+        engagement_id = (
+            request.query_params.get("engagement_id") or request.query_params.get("task_id") or ""
+        ).strip()
+        graphs = db.get_graphs(engagement_id) if engagement_id else {}
+        assets = db.list_inventory_assets(engagement_id=engagement_id) if engagement_id else []
+        out: dict[str, Any] = {
+            "autonomy": _autonomy(),
+            "engagement_id": engagement_id,
+            "assets": len(assets),
+            "asset_sample": assets[:20],
+            "graph_nodes": {k: len(v) for k, v in (graphs or {}).items()},
+            "hypothesis_stats": db.hypothesis_stats(engagement_id or None),
+            "weak_signals": len(db.list_weak_signals(engagement_id=engagement_id or None)),
+        }
+        if engagement_id:
+            out["findings"] = db.list_findings(engagement_id=engagement_id)[:100]
+        return JSONResponse(out)
+
+    async def agent_blackbox(request: Request) -> JSONResponse:
+        """确定性黑盒链路：收链接 → 抓真实 XHR → 抽接口。不走 LLM。
+
+        这是 ARTEX 那套「资产/流量/发现三者绑定」的最小可跑版本：每一阶段都落
+        asset_inventory 与 tool_executions，失败阶段不中断后续阶段。
+        """
+        body: dict[str, Any] = {}
+        with contextlib.suppress(Exception):
+            body = await request.json()
+        target = str(body.get("target") or "").strip()
+        if not target:
+            return JSONResponse({"error": "missing 'target'"}, status_code=400)
+        level = _autonomy()
+        if level == "off":
+            return JSONResponse(
+                {"error": "denied", "detail": "agent autonomy is off", "autonomy": level},
+                status_code=403,
+            )
+        engagement_id = str(body.get("engagement_id") or body.get("task_id") or "").strip()
+        cdp_url = str(body.get("cdp_url") or "").strip()
+        stages: list[dict[str, Any]] = []
+
+        # 每个阶段单独给超时：Chromium 首次冷启动在 Windows 上就能吃掉 60s+，
+        # 用默认的全局硬上限会把浏览器阶段直接掐掉。
+        plan: list[tuple[str, dict[str, Any], float]] = [
+            ("url_harvest", {"target": target, "task_id": engagement_id}, 120.0),
+            (
+                "browser_capture",
+                {
+                    "url": target,
+                    "task_id": engagement_id,
+                    "wait_ms": int(body.get("wait_ms") or 3500),
+                    "max_requests": int(body.get("max_requests") or 50),
+                    **({"cdp_url": cdp_url} if cdp_url else {}),
+                },
+                300.0,
+            ),
+            ("js_api_extract", {"url": target, "task_id": engagement_id}, 120.0),
+        ]
+
+        for name, args, stage_timeout in plan:
+            denial = _autonomy_denies(name, level)
+            if denial:
+                stages.append({"stage": name, "status": "denied", "detail": denial})
+                continue
+            try:
+                res = await tool_runner.execute(
+                    name,
+                    args,
+                    engagement_id=engagement_id,
+                    source="agent",
+                    timeout_seconds=stage_timeout,
+                )
+            except Exception as exc:
+                stages.append(
+                    {"stage": name, "status": "error", "detail": f"{type(exc).__name__}: {exc}"}
+                )
+                continue
+            stages.append(
+                {
+                    "stage": name,
+                    "status": (res or {}).get("status"),
+                    "requests_count": (res or {}).get("requests_count"),
+                    "assets_persisted": (res or {}).get("assets_persisted"),
+                    "findings_count": (res or {}).get("findings_count"),
+                    "session": (res or {}).get("session"),
+                    "error": (res or {}).get("error"),
+                }
+            )
+
+        endpoint_count = (
+            db.count_inventory_assets(engagement_id=engagement_id) if engagement_id else 0
+        )
+        return JSONResponse(
+            {
+                "autonomy": level,
+                "target": target,
+                "engagement_id": engagement_id,
+                "authenticated_session": bool(cdp_url),
+                "stages": stages,
+                "assets_total": endpoint_count,
+            }
+        )
+
+    # ------------------------------------------------- 跨任务全局资产视图
+    async def assets_overview(request: Request) -> JSONResponse:
+        """按根域聚合的全部资产，不限定 engagement —— 回答「这个域名我总共见过什么」。"""
+        qp = request.query_params
+        try:
+            limit = max(1, min(1000, int(qp.get("limit") or 200)))
+        except ValueError:
+            limit = 200
+        try:
+            min_eng = max(1, int(qp.get("min_engagements") or 1))
+        except ValueError:
+            min_eng = 1
+        return JSONResponse(
+            {
+                "stats": db.global_asset_stats(),
+                "domains": db.asset_overview_by_domain(limit=limit, min_engagements=min_eng),
+            }
+        )
+
+    async def assets_global(request: Request) -> JSONResponse:
+        """跨任务检索资产。可按 root_domain / asset_type / engagement_id / 关键字过滤。"""
+        qp = request.query_params
+        try:
+            limit = max(1, min(1000, int(qp.get("limit") or 200)))
+        except ValueError:
+            limit = 200
+        try:
+            offset = max(0, int(qp.get("offset") or 0))
+        except ValueError:
+            offset = 0
+        assets = db.list_global_assets(
+            root_domain=(qp.get("root_domain") or "").strip() or None,
+            asset_type=(qp.get("asset_type") or "").strip() or None,
+            query=(qp.get("q") or "").strip() or None,
+            engagement_id=(qp.get("engagement_id") or "").strip() or None,
+            limit=limit,
+            offset=offset,
+        )
+        return JSONResponse({"count": len(assets), "assets": assets})
+
     async def get_llm_recordings(request: Request) -> JSONResponse:
         return JSONResponse({"recordings": db.list_llm_recordings()})
 
@@ -1038,6 +1517,9 @@ def create_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: Starlette):
+        # 抓住主循环：同步工具在线程池里调 spawn 回调时需要用它在主线程建 task
+        nonlocal main_loop
+        main_loop = asyncio.get_running_loop()
         try:
             yield
         finally:
@@ -1101,9 +1583,7 @@ def create_app(
         except Exception:
             body = {}
         method = str(body.get("method") or "PUT").strip().upper()
-        target = str(
-            body.get("target") or body.get("handle") or body.get("url") or ""
-        ).strip()
+        target = str(body.get("target") or body.get("handle") or body.get("url") or "").strip()
         if not target:
             return JSONResponse(
                 {
@@ -1196,6 +1676,7 @@ def create_app(
         return JSONResponse({"status": "ok", "approval_id": approval_id, "decision": "rejected"})
 
     routes = [
+        Route("/login", login_endpoint, methods=["GET", "POST"]),
         Route("/", index, methods=["GET"]),
         Route("/vendor/{filename}", serve_vendor_asset, methods=["GET"]),
         Route("/tasks", index, methods=["GET"]),
@@ -1262,6 +1743,12 @@ def create_app(
         Route("/api/suppressions", list_suppressions, methods=["GET"]),
         Route("/api/suppressions/{id}", delete_suppression, methods=["DELETE"]),
         Route("/api/tools", get_tools, methods=["GET"]),
+        Route("/api/agent/capabilities", agent_capabilities, methods=["GET"]),
+        Route("/api/agent/state", agent_state, methods=["GET"]),
+        Route("/api/agent/run", agent_run, methods=["POST"]),
+        Route("/api/agent/blackbox", agent_blackbox, methods=["POST"]),
+        Route("/api/assets/overview", assets_overview, methods=["GET"]),
+        Route("/api/assets/global", assets_global, methods=["GET"]),
         Route("/api/tools/reload", reload_tools_endpoint, methods=["POST"]),
         Route("/api/tool-executions", get_tool_executions, methods=["GET"]),
         Route("/api/tools/{name}/run", run_tool, methods=["POST"]),
@@ -1271,7 +1758,118 @@ def create_app(
         Route("/api/js-snapshots", get_js_snapshots, methods=["GET"]),
         Route("/api/patch-audits", get_patch_audits, methods=["GET"]),
     ]
-    app = Starlette(routes=routes, lifespan=lifespan)
+
+    # ------------------------------------------------ 多公司：当前 programme 解析
+    class ProgramScopeMiddleware:
+        """把请求映射到某个 programme 的数据库。
+
+        优先级：``?program=`` 查询参数 > ``X-LogSpecter-Program`` 头 > ``program`` cookie
+        > 上次选择。写入 ContextVar 而不是全局变量，避免并发请求互相串库。
+        """
+
+        def __init__(self, app: Any) -> None:
+            self.app = app
+
+        async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+            if registry is None or scope.get("type") != "http":
+                await self.app(scope, receive, send)
+                return
+            qs = scope.get("query_string") or b""
+            chosen = ""
+            for pair in qs.decode("latin-1").split("&"):
+                key, _, value = pair.partition("=")
+                if key == "program" and value:
+                    chosen = value
+                    break
+            if not chosen:
+                for raw_name, raw_value in scope.get("headers") or []:
+                    name = raw_name.decode("latin-1").lower()
+                    if name == "x-logspecter-program":
+                        chosen = raw_value.decode("latin-1").strip()
+                        break
+                    if name == "cookie":
+                        for part in raw_value.decode("latin-1").split(";"):
+                            cname, _, cvalue = part.strip().partition("=")
+                            if cname == "program" and cvalue:
+                                chosen = cvalue
+            if chosen:
+                with contextlib.suppress(Exception):
+                    registry.set_current(chosen)
+            await self.app(scope, receive, send)
+
+    # ------------------------------------------------ 多公司：programme 接口
+    async def list_programs(request: Request) -> JSONResponse:
+        if registry is None:
+            return JSONResponse(
+                {
+                    "multi_program": False,
+                    "current": "",
+                    "programs": [],
+                    "note": "服务以 --db-path 单库模式启动，未启用多公司隔离",
+                }
+            )
+        return JSONResponse(
+            {
+                "multi_program": True,
+                "current": registry.current_id(),
+                "programs": registry.list_programs(),
+            }
+        )
+
+    async def select_program(request: Request) -> JSONResponse:
+        if registry is None:
+            return JSONResponse(
+                {"error": "multi-program mode is disabled (started with --db-path)"},
+                status_code=409,
+            )
+        body: dict[str, Any] = {}
+        with contextlib.suppress(Exception):
+            body = await request.json()
+        pid = str(body.get("program") or body.get("id") or "").strip()
+        if not pid:
+            return JSONResponse({"error": "missing 'program'"}, status_code=400)
+        meta = registry.ensure(pid, name=str(body.get("name") or "").strip())
+        registry.set_current(meta["id"])
+        resp = JSONResponse({"ok": True, "current": meta["id"], "program": meta})
+        # cookie 让前端刷新后保持在同一个公司
+        resp.set_cookie(
+            "program",
+            meta["id"],
+            max_age=60 * 60 * 24 * 365,
+            httponly=False,
+            samesite="strict",
+        )
+        return resp
+
+    async def create_program(request: Request) -> JSONResponse:
+        if registry is None:
+            return JSONResponse({"error": "multi-program mode is disabled"}, status_code=409)
+        body: dict[str, Any] = {}
+        with contextlib.suppress(Exception):
+            body = await request.json()
+        name = str(body.get("name") or body.get("program") or "").strip()
+        if not name:
+            return JSONResponse({"error": "missing 'name'"}, status_code=400)
+        meta = registry.ensure(name, name=str(body.get("display_name") or name).strip())
+        return JSONResponse({"ok": True, "program": meta}, status_code=201)
+
+    app = Starlette(
+        routes=routes,
+        lifespan=lifespan,
+        middleware=[
+            Middleware(ProgramScopeMiddleware),
+            Middleware(PlatformAuthMiddleware, auth_token),
+        ],
+    )
+    # programme 的几个 handler 定义在 routes 列表之后（它们要闭包 registry），
+    # 所以在这里挂到路由表上。
+    app.router.routes.extend(
+        [
+            Route("/api/programs", list_programs, methods=["GET"]),
+            Route("/api/programs/select", select_program, methods=["POST"]),
+            Route("/api/programs/create", create_program, methods=["POST"]),
+        ]
+    )
     app.state.db = db
     app.state.bus = bus
     app.state.tasks = tasks

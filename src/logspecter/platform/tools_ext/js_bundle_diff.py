@@ -33,7 +33,9 @@ _JSON_STRINGIFY_BLOCK_RE = re.compile(
     r"JSON\.stringify\s*\(\s*\{([^{}]{1,600})\}",
     re.DOTALL,
 )
-_OBJ_KEY_RE = re.compile(r"""(?:^|[,{]\s*)(?:["']([A-Za-z_][A-Za-z0-9_.-]{1,40})["']|([A-Za-z_][A-Za-z0-9_]{1,40}))\s*:""")
+_OBJ_KEY_RE = re.compile(
+    r"""(?:^|[,{]\s*)(?:["']([A-Za-z_][A-Za-z0-9_.-]{1,40})["']|([A-Za-z_][A-Za-z0-9_]{1,40}))\s*:"""
+)
 _APPEND_PARAM_RE = re.compile(
     r"""(?:formData|searchParams|urlParams|params)\.(?:append|set)\s*\(\s*["']([A-Za-z_][A-Za-z0-9_.-]{1,40})["']""",
     re.IGNORECASE,
@@ -302,7 +304,9 @@ class JsBundleDiffTool(BaseTool):
             diff_preview = ""
             prev_path_str = str(prev.get("beautified_path") or "")
             if prev_path_str and Path(prev_path_str).is_file():
-                prev_lines = Path(prev_path_str).read_text(encoding="utf-8", errors="replace").splitlines()
+                prev_lines = (
+                    Path(prev_path_str).read_text(encoding="utf-8", errors="replace").splitlines()
+                )
                 cur_lines = beautified.splitlines()
                 diff_lines = list(
                     difflib.unified_diff(
@@ -370,10 +374,18 @@ class JsBundleDiffTool(BaseTool):
         raw_url = str(args.get("url") or "").strip()
         raw_path = str(args.get("target_path") or "").strip()
         if not raw_url and not raw_path:
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "url 或 target_path 至少需提供一项"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "url 或 target_path 至少需提供一项",
+            }
 
         explicit_identity = str(args.get("bundle_identity") or "").strip()
-        root_domain = normalize_root_domain(str(args.get("root_domain") or "").strip() or raw_url) or "workspace"
+        root_domain = (
+            normalize_root_domain(str(args.get("root_domain") or "").strip() or raw_url)
+            or "workspace"
+        )
         try:
             max_bundles = max(1, min(15, int(args.get("max_bundles", 5))))
         except (TypeError, ValueError):
@@ -387,14 +399,24 @@ class JsBundleDiffTool(BaseTool):
         if raw_path:
             local_file = ctx.resolve_target(raw_path)
             if not local_file.is_file():
-                return {"status": "error", "tool": self.name, "exit_code": 2, "error": f"文件不存在: {local_file}"}
+                return {
+                    "status": "error",
+                    "tool": self.name,
+                    "exit_code": 2,
+                    "error": f"文件不存在: {local_file}",
+                }
             js_text = local_file.read_text(encoding="utf-8", errors="replace")
             b_id = explicit_identity or normalize_bundle_identity(local_file.name)
             bundle_inputs.append((str(local_file), b_id, js_text))
         else:
             parsed = urlparse(raw_url)
             if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-                return {"status": "error", "tool": self.name, "exit_code": 2, "error": f"非法 url: {raw_url}"}
+                return {
+                    "status": "error",
+                    "tool": self.name,
+                    "exit_code": 2,
+                    "error": f"非法 url: {raw_url}",
+                }
             if not self.is_installed():
                 return {
                     "status": "unavailable",
@@ -411,7 +433,11 @@ class JsBundleDiffTool(BaseTool):
                         "exit_code": 1,
                         "error": f"拉取 {raw_url} 失败 (HTTP {status})",
                     }
-                is_html = "html" in ctype or "<html" in body[:500].lower() or "<script" in body[:1500].lower()
+                is_html = (
+                    "html" in ctype
+                    or "<html" in body[:500].lower()
+                    or "<script" in body[:1500].lower()
+                )
                 if is_html and not parsed.path.lower().endswith((".js", ".mjs")):
                     script_urls: list[str] = []
                     for m in _EXTERNAL_JS_RE.finditer(body):

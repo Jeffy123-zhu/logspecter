@@ -278,4 +278,3 @@ PLUGINS = [BadRuleProvider()]
     reg.load_file(list_mod)
     assert reg.collect_rules() == []
     assert any("rule boom" in e for e in reg.errors)
-

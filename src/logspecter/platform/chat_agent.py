@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -56,6 +57,7 @@ _BUILTIN_PLUGIN_NAMES = {
     "code_route_map",
     "code_symbol_trace",
     "browser_capture",
+    "program_manage",
 }
 
 _READONLY_OR_TASK_TOOLS = {
@@ -105,6 +107,9 @@ _TOOL_ENGINE_MAP = {
 
 _CHAT_SYSTEM_PROMPT = """You are Auto, the high-SNR triage base, incremental change sensor, and architecture boundary radar assistant of LogSpecter Platform.
 You orchestrate all 41 registered tools across task management (`create_assessment_task`, `update_assessment_task`, `list_tasks`, `spawn_task`, `spawn_multi_agent_audit`, `add_task_hint`), findings, weak signals & the hypothesis board (`list_findings`, `report_finding`, `update_finding_verdict`, `record_weak_signal`, `list_weak_signals`, `create_hypothesis`, `list_hypotheses`, `update_hypothesis`, `critic_review`, `list_assets`), workspace/git (`git_clone_repo`, `git_diff`, `list_workspace_files`, `read_workspace_file`, `code_route_map`, `code_symbol_trace`), Web/Recon/Boundary (`asset_discover`, `url_harvest`, `browser_inspect`, `browser_capture`, `js_api_extract`, `js_bundle_diff`, `arch_radar`, `param_probe`, `schema_parse`, `auth_matrix`, `nuclei_targeted`, `http_replay`, `oast_observer`, `nmap_scan`), and SAST/Secrets/SCA (`logspecter_scan`, `logspecter_redact`, `semgrep_scan`, `trufflehog_scan`, `trivy_scan`).
+
+### Company / Project Isolation
+Each company (programme) owns its own database — `program_manage` lists, creates and switches them (`action=list|create|select|status`). A new task whose target belongs to a new company automatically creates and switches to that company's database, so one client's assets, findings and graphs never appear in another's. When the operator names a client or programme explicitly, honour it via `program_manage(action=create|select, program=<slug>)` before creating the task.
 
 ### Core Architectural Red Lines
 - **NO Unbounded Multi-Step Business State-Machine Traversal**: Do NOT automate complex OAuth/approval/binding workflows or long business state machines. A **bounded (<=3 steps) single-chain stateful check is allowed** via `http_replay(vault_capture=...)` + `{{vault:...}}` handles (CSRF token, upload token, signed URL), because values stay in the in-memory vault and are scope-checked; writes that consume a vault URL handle require `write_mode=probe` (<=64 bytes) or a human-issued `approval_token`. Flag anything longer/complex via `arch_radar` / `record_weak_signal` for human review.
@@ -337,7 +342,12 @@ class ChatAgent:
                     if isinstance(item, dict) and item.get("url"):
                         discovered.append(str(item["url"]).strip())
         elif tool_name == "url_harvest":
-            for key in ("parameterized_urls", "doc_and_config_paths", "api_path_prefixes", "sample_urls"):
+            for key in (
+                "parameterized_urls",
+                "doc_and_config_paths",
+                "api_path_prefixes",
+                "sample_urls",
+            ):
                 val = result.get(key)
                 if isinstance(val, list):
                     for item in val[:15]:
@@ -445,7 +455,15 @@ class ChatAgent:
         tid = str(conv.get("active_task_id") or "").strip()
         if not tid:
             return None
-        return self.db.get_engagement(tid)
+        eng = self.db.get_engagement(tid)
+        if eng is None:
+            # 绑定的任务在当前库里不存在（换公司库、归档旧库之后都会留下这种残留）。
+            # 必须把绑定清掉：否则校验器会拿着这个幽灵 engagement_id 去比对白名单，
+            # 结果是对 in-scope 目标发什么都判 blocked_by_policy。
+            with contextlib.suppress(Exception):
+                self.db.update_conversation(conversation_id, active_task_id="")
+            return None
+        return eng
 
     async def _execute_tool_timed(
         self,
@@ -462,9 +480,7 @@ class ChatAgent:
         elif name in self.tool_timeouts:
             hard_timeout = max(0.05, float(self.tool_timeouts[name]))
         else:
-            hard_timeout = resolve_tool_hard_timeout(
-                name, self.tool_runner.registry.get(name)
-            )
+            hard_timeout = resolve_tool_hard_timeout(name, self.tool_runner.registry.get(name))
         try:
             raw_res = await asyncio.wait_for(
                 self.tool_runner.execute(
@@ -489,8 +505,7 @@ class ChatAgent:
                     "timeout_seconds": hard_timeout,
                     "duration_ms": duration_ms,
                     "error": (
-                        f"工具 `{name}` 执行超时（超过硬上限 {hard_timeout:.1f}s），"
-                        "已强制熔断返回"
+                        f"工具 `{name}` 执行超时（超过硬上限 {hard_timeout:.1f}s），已强制熔断返回"
                     ),
                 },
                 duration_ms,
@@ -530,7 +545,9 @@ class ChatAgent:
 
     def _task_state_summary(self, task: dict[str, Any]) -> str:
         tid = str(task.get("id") or "")
-        parts = [f"Task state snapshot: task_id={tid}, status={task.get('status')}, engine={task.get('triage_engine')}"]
+        parts = [
+            f"Task state snapshot: task_id={tid}, status={task.get('status')}, engine={task.get('triage_engine')}"
+        ]
         try:
             repos = self.tool_runner.workspace_root / tid / "repos"
             names = [p.name for p in repos.iterdir() if p.is_dir()] if repos.is_dir() else []

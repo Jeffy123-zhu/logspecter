@@ -441,8 +441,12 @@ class LLMClient:
         http_client: Any = None,
         gateway_url: str | None = None,
         use_gateway: bool | None = None,
+        allow_remote: bool = False,
     ) -> None:
         self.api_format = _normalize_format(api_format)
+        #: 是否允许把研判请求发到外部 LLM。默认 False —— 这个平台处理的是目标系统的
+        #: 数据（含凭据），未经显式同意不外发。ollama 视为本地，不受此限制。
+        self.allow_remote = bool(allow_remote)
         self.api_key = api_key.strip()
         self.base_url = _normalize_base_url(self.api_format, base_url)
         self.model = model.strip() or FORMAT_DEFAULTS[self.api_format]["model"]
@@ -542,13 +546,18 @@ class LLMClient:
             proxy=str(cfg.get("proxy") or ""),
             custom_session_header=str(cfg.get("custom_session_header") or ""),
             profile_name=str(cfg.get("name") or ""),
+            # 未显式给出 llm_enabled 时按 False 处理：仅配置了 API key 不等于同意外发
+            allow_remote=str(cfg.get("llm_enabled", "")).strip().lower()
+            in {"1", "true", "yes", "on"},
         )
 
     @property
     def enabled(self) -> bool:
         if self.api_format == "ollama":
+            # 本地模型，不出网
             return bool(self.base_url)
-        return bool(self.api_key)
+        # 远程模型必须显式开启，光有 key 不算
+        return bool(self.allow_remote and self.api_key)
 
     def _session_headers(self, session_id: str) -> dict[str, str]:
         if self.custom_session_header and session_id:

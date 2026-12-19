@@ -203,7 +203,13 @@ class ArchRadarTool(BaseTool):
                 continue
             if not isinstance(data, dict):
                 continue
-            for key in ("parameterized_urls", "doc_and_config_paths", "api_path_prefixes", "sample_urls", "links"):
+            for key in (
+                "parameterized_urls",
+                "doc_and_config_paths",
+                "api_path_prefixes",
+                "sample_urls",
+                "links",
+            ):
                 vals = data.get(key)
                 if isinstance(vals, list):
                     urls.extend(str(v) for v in vals if v)
@@ -284,10 +290,17 @@ class ArchRadarTool(BaseTool):
                     }
                     boundaries[b_type].append(entry)
 
-            parsed = urlparse(cleaned_u if "://" in cleaned_u else f"https://{root_domain}{cleaned_u if cleaned_u.startswith('/') else '/' + cleaned_u}")
+            parsed = urlparse(
+                cleaned_u
+                if "://" in cleaned_u
+                else f"https://{root_domain}{cleaned_u if cleaned_u.startswith('/') else '/' + cleaned_u}"
+            )
             qs = parse_qs(parsed.query, keep_blank_values=True)
             for p_name in qs:
-                if p_name.lower() in _REDIRECT_PARAM_NAMES and ("open_redirect", cleaned_u) not in seen_pair:
+                if (
+                    p_name.lower() in _REDIRECT_PARAM_NAMES
+                    and ("open_redirect", cleaned_u) not in seen_pair
+                ):
                     seen_pair.add(("open_redirect", cleaned_u))
                     weak_signals_found.append(
                         {
@@ -333,7 +346,11 @@ class ArchRadarTool(BaseTool):
                     "location": f"https://{root_domain}",
                     "summary": (
                         f"检测到多层代理/CDN 组件 ({', '.join(edge_proxies)})"
-                        + (f" 与后端指纹 ({', '.join(backend_clues.values())})" if backend_clues else "")
+                        + (
+                            f" 与后端指纹 ({', '.join(backend_clues.values())})"
+                            if backend_clues
+                            else ""
+                        )
                         + "，建议人工核查路径规范化与代理透传头部一致性。"
                     ),
                     "evidence": {"edge_proxies": edge_proxies, "backend_clues": backend_clues},

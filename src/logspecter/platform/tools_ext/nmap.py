@@ -91,7 +91,11 @@ class NmapScanTool(BaseCLITool):
                 root = ET.fromstring(stdout[xml_start:])
                 for host_el in root.findall("host"):
                     addr_el = host_el.find("address")
-                    host_addr = addr_el.get("addr", fallback_target) if addr_el is not None else fallback_target
+                    host_addr = (
+                        addr_el.get("addr", fallback_target)
+                        if addr_el is not None
+                        else fallback_target
+                    )
                     for port_el in host_el.findall("./ports/port"):
                         state_el = port_el.find("state")
                         state = state_el.get("state", "") if state_el is not None else ""

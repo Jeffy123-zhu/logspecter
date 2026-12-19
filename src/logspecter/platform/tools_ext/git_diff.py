@@ -299,7 +299,9 @@ def _heuristic_patch_triage(
             f"组件 `{component_name}` 的增量变更命中 {len(security_hunks)} 处安全敏感代码段"
             f"（涉及领域: {', '.join(domains)}），建议结合上下文核查是否属于静默安全修复或鉴权/解析逻辑回归。"
         ),
-        "review_points": [f"{h['file']}:{h['start_line']} ({','.join(h['domains'])})" for h in security_hunks[:8]],
+        "review_points": [
+            f"{h['file']}:{h['start_line']} ({','.join(h['domains'])})" for h in security_hunks[:8]
+        ],
         "priority_files": files,
     }
 
@@ -389,7 +391,9 @@ def _evaluate_security_diff_with_llm(
             "affected_version_hint": str(
                 parsed.get("affected_version_hint") or affected_version
             ).strip()[:120],
-            "summary": redact_text_with_logspecter(str(parsed.get("summary") or fallback["summary"]))[:1000],
+            "summary": redact_text_with_logspecter(
+                str(parsed.get("summary") or fallback["summary"])
+            )[:1000],
             "review_points": [
                 redact_text_with_logspecter(str(p))[:200]
                 for p in (parsed.get("review_points") or fallback["review_points"])[:10]
@@ -614,7 +618,9 @@ class GitDiffTool(BaseCLITool):
         # 未指定 ref 且工作区干净时，若存在上一提交则自动回退到 HEAD~1..HEAD
         if not staged and not base_ref and not stdout.strip():
             chk_code, _, _ = self.run_subprocess(
-                self.resolve_binary_cmd(["-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD~1"]),
+                self.resolve_binary_cmd(
+                    ["-C", str(repo), "rev-parse", "--verify", "--quiet", "HEAD~1"]
+                ),
                 timeout=10,
                 redact=False,
             )
@@ -645,9 +651,7 @@ class GitDiffTool(BaseCLITool):
             )
             if l_code == 0:
                 recent_commit_subjects = [
-                    self.redact_text(line.strip())
-                    for line in l_out.splitlines()
-                    if line.strip()
+                    self.redact_text(line.strip()) for line in l_out.splitlines() if line.strip()
                 ]
 
         added_lines = parse_unified_diff_added_lines(stdout)
@@ -711,7 +715,9 @@ class GitDiffTool(BaseCLITool):
                     repo_url=str(repo),
                     base_ref=base_ref or "HEAD",
                     head_ref=head_ref,
-                    affected_version_hint=str(triage.get("affected_version_hint") or affected_version),
+                    affected_version_hint=str(
+                        triage.get("affected_version_hint") or affected_version
+                    ),
                     security_domains=sorted(domains_summary.keys()),
                     is_security_fix=str(triage.get("is_security_fix") or "unknown"),
                     llm_summary=str(triage.get("summary") or ""),

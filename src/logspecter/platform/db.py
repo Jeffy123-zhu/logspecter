@@ -68,6 +68,16 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+#: Agent 自主度等级。``off`` 直接拒绝外部 agent 调用；``read_only`` 只放行侦察类工具；
+#: ``full`` 放行全部在 scope 内的工具（含会改变目标状态的写请求）。
+AUTONOMY_LEVELS = ("off", "read_only", "full")
+
+
+def _normalize_autonomy(raw: object) -> str:
+    text = str(raw or "").strip().lower()
+    return text if text in AUTONOMY_LEVELS else "read_only"
+
+
 def default_db_path() -> Path:
     """默认数据库路径（支持 ``LOGSPECTER_DB_PATH`` 覆盖）。"""
     override = os.environ.get("LOGSPECTER_DB_PATH")
@@ -98,6 +108,10 @@ class PlatformDB:
             cur.execute("PRAGMA synchronous=NORMAL")
             cur.execute("PRAGMA busy_timeout=5000")
             cur.execute("PRAGMA foreign_keys=ON")
+            # 排序/分组/子查询需要临时 B-tree 时，SQLite 默认会把它们写成 %TEMP% 下的文件。
+            # 临时目录只读或被限制时，这会报 "unable to open database file" —— 看起来像
+            # 数据库坏了，实际是临时目录不可写。放内存里既避开这个坑，也更快。
+            cur.execute("PRAGMA temp_store=MEMORY")
             cur.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS engagements (
@@ -448,9 +462,7 @@ class PlatformDB:
             ):
                 if column not in asset_cols:
                     cur.execute(f"ALTER TABLE asset_inventory ADD COLUMN {column} {ddl}")
-            eng_cols = {
-                r["name"] for r in cur.execute("PRAGMA table_info(engagements)").fetchall()
-            }
+            eng_cols = {r["name"] for r in cur.execute("PRAGMA table_info(engagements)").fetchall()}
             if "policy_json" not in eng_cols:
                 cur.execute(
                     "ALTER TABLE engagements ADD COLUMN policy_json TEXT NOT NULL DEFAULT '{}'"
@@ -464,9 +476,7 @@ class PlatformDB:
                 )
             fnd_cols = {r["name"] for r in cur.execute("PRAGMA table_info(findings)").fetchall()}
             if "finding_type" not in fnd_cols:
-                cur.execute(
-                    "ALTER TABLE findings ADD COLUMN finding_type TEXT NOT NULL DEFAULT ''"
-                )
+                cur.execute("ALTER TABLE findings ADD COLUMN finding_type TEXT NOT NULL DEFAULT ''")
             tex_cols = {
                 r["name"] for r in cur.execute("PRAGMA table_info(tool_executions)").fetchall()
             }
@@ -567,6 +577,18 @@ class PlatformDB:
                 stored.get("openai_model") or os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
             ),
             "max_ai_findings": stored.get("max_ai_findings") or str(DEFAULT_MAX_AI_FINDINGS),
+            # 外部 LLM 默认关闭：这个平台扫描的是目标系统数据，默认不外发是合规底线。
+            # 只有显式开启（LOGSPECTER_LLM_ENABLED，或在界面上激活 LLM profile）才真正启用。
+            "llm_enabled": (
+                stored.get("llm_enabled") or os.environ.get("LOGSPECTER_LLM_ENABLED") or "0"
+            ),
+            # Agent 自主度：off | read_only | full。默认 read_only —— 外部 agent 可以自由做
+            # 侦察类动作，但改状态/发写请求需要显式升到 full。
+            "agent_autonomy": (
+                stored.get("agent_autonomy")
+                or os.environ.get("LOGSPECTER_AGENT_AUTONOMY")
+                or "read_only"
+            ),
         }
 
     def get_public_settings(self) -> dict[str, Any]:
@@ -578,11 +600,20 @@ class PlatformDB:
             "max_ai_findings": int(raw["max_ai_findings"]),
             "api_key_set": bool(key),
             "api_key_masked": mask(key) if key else "",
+            "llm_enabled": str(raw["llm_enabled"]).strip().lower() in {"1", "true", "yes", "on"},
+            "agent_autonomy": _normalize_autonomy(raw.get("agent_autonomy")),
         }
 
     def update_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
         now = _utc_now()
-        allowed = {"openai_base_url", "openai_api_key", "openai_model", "max_ai_findings"}
+        allowed = {
+            "openai_base_url",
+            "openai_api_key",
+            "openai_model",
+            "max_ai_findings",
+            "llm_enabled",
+            "agent_autonomy",
+        }
         with self._lock:
             for key, val in updates.items():
                 if key not in allowed or val is None:
@@ -808,6 +839,8 @@ class PlatformDB:
                 "openai_api_key": prof["api_key"],
                 "openai_model": prof["model"],
                 "max_ai_findings": prof["max_ai_findings"],
+                # 激活一个 profile 是显式动作，等同于同意把研判请求发到外部 LLM
+                "llm_enabled": "1",
             }
         )
         return self.get_llm_profile(profile_id)
@@ -849,6 +882,8 @@ class PlatformDB:
                 "proxy": active["proxy"],
                 "custom_session_header": active["custom_session_header"],
                 "max_ai_findings": active["max_ai_findings"],
+                # 存在并处于激活状态的 profile 就是显式同意外发
+                "llm_enabled": "1",
             }
         raw = self.get_raw_settings()
         return {
@@ -861,6 +896,8 @@ class PlatformDB:
             "proxy": "",
             "custom_session_header": "",
             "max_ai_findings": int(raw["max_ai_findings"]),
+            # 直接写设置里的 key 不算同意外发，必须显式 llm_enabled
+            "llm_enabled": raw["llm_enabled"],
         }
 
     # ------------------------------------------------------------------
@@ -1640,8 +1677,10 @@ class PlatformDB:
         except json.JSONDecodeError:
             parsed_args = {}
         eng_id = row["engagement_id"]
-        src = row["source"] if "source" in keys and row["source"] else (
-            "chat" if row["conversation_id"] else ("task" if eng_id else "manual")
+        src = (
+            row["source"]
+            if "source" in keys and row["source"]
+            else ("chat" if row["conversation_id"] else ("task" if eng_id else "manual"))
         )
         return {
             "id": row["id"],
@@ -1711,7 +1750,9 @@ class PlatformDB:
         duration_ms: int = 0,
         only_if_running: bool = False,
     ) -> bool:
-        where_sql = "WHERE id = ? AND lower(status) = 'running'" if only_if_running else "WHERE id = ?"
+        where_sql = (
+            "WHERE id = ? AND lower(status) = 'running'" if only_if_running else "WHERE id = ?"
+        )
         with self._lock:
             cur = self._conn.execute(
                 f"""
@@ -1738,9 +1779,9 @@ class PlatformDB:
         params: list[Any] = [fallback_preview]
         where_sql = "WHERE lower(status) = 'running'"
         if max_age_seconds > 0:
-            cutoff = (
-                datetime.now(timezone.utc) - timedelta(seconds=max_age_seconds)
-            ).strftime("%Y-%m-%dT%H:%M:%SZ")
+            cutoff = (datetime.now(timezone.utc) - timedelta(seconds=max_age_seconds)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
             where_sql += " AND created_at <= ?"
             params.append(cutoff)
         with self._lock:
@@ -2016,7 +2057,9 @@ class PlatformDB:
         evidence: dict[str, Any] | None = None,
         status: str = "open",
     ) -> dict[str, Any]:
-        clean_domain = normalize_root_domain(root_domain) or normalize_root_domain(location) or "workspace"
+        clean_domain = (
+            normalize_root_domain(root_domain) or normalize_root_domain(location) or "workspace"
+        )
         clean_realm = (auth_realm or "default").strip().lower() or "default"
         clean_type = (signal_type or "unknown").strip().lower()
         clean_cat = category if category in {"weak_signal", "arch_boundary"} else "weak_signal"
@@ -2234,8 +2277,10 @@ class PlatformDB:
         )
         clean_realm = (auth_realm or "default").strip().lower() or "default"
         clean_type = (
-            hypothesis_type if hypothesis_type in self.HYPOTHESIS_TYPES else "other"
-        ).strip().lower()
+            (hypothesis_type if hypothesis_type in self.HYPOTHESIS_TYPES else "other")
+            .strip()
+            .lower()
+        )
         clean_loc = (location or "").strip()[:500]
         clean_status = status if status in self.HYPOTHESIS_STATUSES else "open"
         clean_conf = max(0, min(100, int(confidence or 0)))
@@ -2314,9 +2359,7 @@ class PlatformDB:
                 ),
             )
             self._conn.commit()
-            row = self._conn.execute(
-                "SELECT * FROM hypotheses WHERE id = ?", (hyp_id,)
-            ).fetchone()
+            row = self._conn.execute("SELECT * FROM hypotheses WHERE id = ?", (hyp_id,)).fetchone()
         return self._row_to_hypothesis(row)  # type: ignore[arg-type]
 
     def get_hypothesis(self, hypothesis_id: str) -> dict[str, Any] | None:
@@ -2406,19 +2449,25 @@ class PlatformDB:
                 chain.append(step)
                 chain = chain[-50:]
             plan = (
-                list(dict.fromkeys([*current["verification_plan"], *[str(p) for p in verification_plan]]))[:20]
+                list(
+                    dict.fromkeys(
+                        [*current["verification_plan"], *[str(p) for p in verification_plan]]
+                    )
+                )[:20]
                 if verification_plan is not None
                 else current["verification_plan"]
             )
             signals = (
-                list(dict.fromkeys([*current["linked_signal_ids"], *[str(s) for s in linked_signal_ids]]))[:50]
+                list(
+                    dict.fromkeys(
+                        [*current["linked_signal_ids"], *[str(s) for s in linked_signal_ids]]
+                    )
+                )[:50]
                 if linked_signal_ids is not None
                 else current["linked_signal_ids"]
             )
             new_conf = (
-                current["confidence"]
-                if confidence is None
-                else max(0, min(100, int(confidence)))
+                current["confidence"] if confidence is None else max(0, min(100, int(confidence)))
             )
             now = _utc_now()
             self._conn.execute(
@@ -2433,7 +2482,9 @@ class PlatformDB:
                     new_status,
                     new_conf,
                     new_critic,
-                    current["critic_reason"] if critic_reason is None else str(critic_reason)[:2000],
+                    current["critic_reason"]
+                    if critic_reason is None
+                    else str(critic_reason)[:2000],
                     json.dumps(chain, ensure_ascii=False),
                     json.dumps(plan, ensure_ascii=False),
                     json.dumps(signals, ensure_ascii=False),
@@ -2598,9 +2649,9 @@ class PlatformDB:
         for item in deduped.values():
             value = item["value"]
             asset_type = item["asset_type"]
-            digest = hashlib.sha256(
-                f"{engagement_id}:{asset_type}:{value}".encode()
-            ).hexdigest()[:14]
+            digest = hashlib.sha256(f"{engagement_id}:{asset_type}:{value}".encode()).hexdigest()[
+                :14
+            ]
             tech = [str(t)[:80] for t in (item.get("tech") or [])][:20]
             metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
             rows.append(
@@ -2737,6 +2788,113 @@ class PlatformDB:
             ).fetchone()
         return int(row["cnt"]) if row else 0
 
+    # ------------------------------------------------------------------
+    # 跨任务全局资产视图
+    #
+    # asset_inventory 是按 engagement 分库的：扫完一个目标，下次换任务就看不到上次
+    # 的结果。下面这组方法在同一张表上做跨任务聚合，让「这个根域我总共见过什么」
+    # 变成可查询的，而不是散在各任务里。
+    # ------------------------------------------------------------------
+    def asset_overview_by_domain(
+        self,
+        *,
+        limit: int = 200,
+        min_engagements: int = 1,
+    ) -> list[dict[str, Any]]:
+        """按根域聚合：资产总数、涉及多少个任务、最后一次见到的时间。"""
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT root_domain,
+                       COUNT(*)                        AS assets,
+                       COUNT(DISTINCT engagement_id)   AS engagements,
+                       COUNT(DISTINCT asset_type)      AS asset_types,
+                       MAX(updated_at)                 AS last_seen,
+                       MAX(score)                      AS max_score,
+                       SUM(CASE WHEN resolved = 1 THEN 1 ELSE 0 END) AS resolved
+                FROM asset_inventory
+                WHERE root_domain <> ''
+                GROUP BY root_domain
+                HAVING COUNT(DISTINCT engagement_id) >= ?
+                ORDER BY assets DESC
+                LIMIT ?
+                """,
+                (max(1, int(min_engagements)), max(1, min(1000, int(limit)))),
+            ).fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            engs = self._conn.execute(
+                "SELECT DISTINCT engagement_id FROM asset_inventory WHERE root_domain = ?",
+                (item["root_domain"],),
+            ).fetchall()
+            item["engagement_ids"] = [r["engagement_id"] for r in engs]
+            out.append(item)
+        return out
+
+    def list_global_assets(
+        self,
+        *,
+        root_domain: str | None = None,
+        asset_type: str | None = None,
+        query: str | None = None,
+        engagement_id: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """跨任务列出资产（不按 engagement 过滤），用于全局检索。"""
+        clauses: list[str] = ["1 = 1"]
+        params: list[Any] = []
+        if root_domain:
+            clauses.append("root_domain = ?")
+            params.append(str(root_domain).strip().lower())
+        if asset_type:
+            clauses.append("asset_type = ?")
+            params.append(str(asset_type))
+        if engagement_id:
+            clauses.append("engagement_id = ?")
+            params.append(str(engagement_id))
+        if query:
+            like = f"%{str(query).strip()}%"
+            clauses.append("(value LIKE ? OR title LIKE ?)")
+            params.extend([like, like])
+        sql = (
+            f"SELECT * FROM asset_inventory WHERE {' AND '.join(clauses)} "
+            "ORDER BY score DESC, value ASC LIMIT ? OFFSET ?"
+        )
+        with self._lock:
+            rows = self._conn.execute(
+                sql, [*params, max(1, min(1000, int(limit))), max(0, int(offset))]
+            ).fetchall()
+        return [self._row_to_asset(row) for row in rows]
+
+    def global_asset_stats(self) -> dict[str, Any]:
+        """全局资产总览：总量、根域数、跨任务根域数、时间跨度。"""
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT COUNT(*)                      AS assets,
+                       COUNT(DISTINCT root_domain)   AS domains,
+                       COUNT(DISTINCT engagement_id) AS engagements
+                FROM asset_inventory
+                """
+            ).fetchone()
+            shared = self._conn.execute(
+                """
+                SELECT COUNT(*) FROM (
+                    SELECT root_domain FROM asset_inventory
+                    WHERE root_domain <> ''
+                    GROUP BY root_domain HAVING COUNT(DISTINCT engagement_id) > 1
+                )
+                """
+            ).fetchone()
+        return {
+            "assets": int(row["assets"]) if row else 0,
+            "domains": int(row["domains"]) if row else 0,
+            "engagements": int(row["engagements"]) if row else 0,
+            "domains_spanning_multiple_engagements": int(shared[0]) if shared else 0,
+        }
+
     def inventory_stats(self, engagement_id: str) -> dict[str, Any]:
         with self._lock:
             rows = self._conn.execute(
@@ -2849,7 +3007,9 @@ class PlatformDB:
     ) -> dict[str, Any]:
         snap_id = f"jssnap-{uuid.uuid4().hex[:10]}"
         now = _utc_now()
-        clean_domain = normalize_root_domain(root_domain) or normalize_root_domain(raw_url or bundle_url)
+        clean_domain = normalize_root_domain(root_domain) or normalize_root_domain(
+            raw_url or bundle_url
+        )
         with self._lock:
             self._conn.execute(
                 """

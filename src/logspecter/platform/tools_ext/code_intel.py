@@ -126,7 +126,12 @@ class CodeRouteMapTool(BaseTool):
     def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         repo = ctx.resolve_target(str(args.get("repo_path") or ""))
         if not repo.is_dir():
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "repo_path 不存在"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "repo_path 不存在",
+            }
         framework = str(args.get("framework") or "auto").lower()
         try:
             max_routes = max(1, min(500, int(args.get("max_routes", 200))))
@@ -156,8 +161,16 @@ class CodeRouteMapTool(BaseTool):
         patterns: list[tuple[str, re.Pattern[str], str]] = [
             ("django", re.compile(r"""\b(?:path|re_path)\(\s*['"]([^'"]+)['"]"""), "ANY"),
             ("flask", re.compile(r"""@\w+\.route\(\s*['"]([^'"]+)['"](.*?)\)"""), "GET"),
-            ("fastapi", re.compile(r"""@\w+\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]"""), "GET"),
-            ("express", re.compile(r"""\b\w+\.(get|post|put|patch|delete|use)\(\s*['"]([^'"]+)['"]"""), "GET"),
+            (
+                "fastapi",
+                re.compile(r"""@\w+\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]"""),
+                "GET",
+            ),
+            (
+                "express",
+                re.compile(r"""\b\w+\.(get|post|put|patch|delete|use)\(\s*['"]([^'"]+)['"]"""),
+                "GET",
+            ),
         ]
         for path in files:
             rel = str(path.relative_to(repo))
@@ -209,11 +222,7 @@ class CodeRouteMapTool(BaseTool):
                         route_path = m.group(1)
                     context = _auth_context(lines, idx)
                     auth = next(
-                        (
-                            hint
-                            for hint in _AUTH_HINTS
-                            if hint in context.lower()
-                        ),
+                        (hint for hint in _AUTH_HINTS if hint in context.lower()),
                         "",
                     )
                     routes.append(
@@ -278,7 +287,12 @@ class CodeSymbolTraceTool(BaseTool):
         repo = ctx.resolve_target(str(args.get("repo_path") or ""))
         symbol = str(args.get("symbol") or "").strip()
         if not repo.is_dir():
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "repo_path 不存在"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "repo_path 不存在",
+            }
         if not symbol or not re.match(r"^[A-Za-z_$][\w$.:-]{0,120}$", symbol):
             return {"status": "error", "tool": self.name, "exit_code": 2, "error": "非法 symbol"}
         try:

@@ -23,7 +23,6 @@ import re
 import secrets
 import sqlite3
 import subprocess
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, ClassVar
@@ -126,8 +125,10 @@ def host_priority(host: str) -> int:
     labels = [label for label in text.split(".") if label]
     score = 0
     for token in _HIGH_VALUE_TOKENS:
-        if any(token == label or label.startswith(token + "-") or label.endswith("-" + token)
-               for label in labels):
+        if any(
+            token == label or label.startswith(token + "-") or label.endswith("-" + token)
+            for label in labels
+        ):
             score += 120
         elif token in text:
             score += 25
@@ -145,8 +146,86 @@ def rank_hosts(hosts: list[str]) -> list[str]:
     return [host for _, host in indexed]
 
 
+def _asset_host(item: dict[str, Any]) -> str:
+    raw = str(item.get("url") or item.get("input") or item.get("host") or "").strip()
+    if "://" in raw:
+        from urllib.parse import urlparse
+
+        try:
+            return (urlparse(raw).hostname or "").lower()
+        except ValueError:
+            return ""
+    return raw.split("/")[0].split(":")[0].lower()
+
+
+def collapse_wildcard_clusters(
+    assets: list[dict[str, Any]], *, threshold: int = 5
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """折叠通配泛解析造成的重复资产。
+
+    典型污染：``beta.myvipre.com`` 开了 ``*.beta.myvipre.com`` 通配，alterx 的排列
+    （``admin-www.wildcard.beta…``、``admin.www.beta…``、``dev.admin.beta…``）全部解析
+    成功、全部返回同一个 "VIPRE Cloud" 页面，于是几十个副本都被当成独立高价值资产、
+    还都拿了最高分。
+
+    注意不能用「直接父域」分组 —— 这些主机的父域分别是 ``wildcard.beta…`` /
+    ``www.beta…`` / ``admin.beta…``，各不相同。真正的信号是：**相同 (status_code, title)
+    的一组主机共享同一个后缀区**，那个后缀就是泛解析的基底。
+
+    返回 (保留的资产, 被折叠的资产)；代表的 ``wildcard_parent`` 给出泛解析基底，
+    ``wildcard_cluster`` 给出被折掉的副本数。
+    """
+    # 1) 按 (status, title) 分组，跳过没有标题的（无法判定是同一个页面）
+    groups: dict[tuple[int, str], list[tuple[int, dict[str, Any], str]]] = {}
+    for idx, item in enumerate(assets):
+        host = _asset_host(item)
+        title = str(item.get("title") or "").strip().lower()
+        if not host or len(title) < 3:
+            continue
+        groups.setdefault((int(item.get("status_code") or 0), title), []).append((idx, item, host))
+
+    folded_idx: dict[int, str] = {}
+    for (_status, _title), members in groups.items():
+        if len(members) < threshold:
+            continue
+        # 2) 找出被 >= threshold 台主机共享的最长后缀 —— 那就是泛解析基底
+        suffix_count: dict[str, int] = {}
+        for _idx, _item, host in members:
+            labels = host.split(".")
+            for i in range(1, len(labels)):
+                suffix_count[".".join(labels[i:])] = suffix_count.get(".".join(labels[i:]), 0) + 1
+        bases = [s for s, n in suffix_count.items() if n >= threshold]
+        if not bases:
+            continue
+        base = max(bases, key=lambda s: (len(s), suffix_count[s]))
+
+        cluster = [m for m in members if m[2].endswith("." + base) or m[2] == base]
+        if len(cluster) < threshold:
+            continue
+        # 3) 代表：标签数最少、名字最短的那个（最接近基底的真实入口）
+        cluster.sort(key=lambda m: (m[2].count("."), len(m[2]), m[2]))
+        _keeper_idx, keeper, keeper_host = cluster[0]
+        for idx, _item, _host in cluster[1:]:
+            folded_idx[idx] = keeper_host
+        if isinstance(keeper, dict):
+            keeper["wildcard_cluster"] = len(cluster) - 1
+            keeper["wildcard_parent"] = base
+
+    kept: list[dict[str, Any]] = []
+    folded: list[dict[str, Any]] = []
+    for idx, item in enumerate(assets):
+        if idx in folded_idx:
+            clone = dict(item)
+            clone["wildcard_of"] = folded_idx[idx]
+            folded.append(clone)
+        else:
+            kept.append(item)
+    return kept, folded
+
+
 def rank_live_assets(assets: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Rank live HTTP assets: high-value host/path/status/tech first."""
+
     def score(item: dict[str, Any]) -> int:
         raw = str(item.get("url") or item.get("input") or item.get("host") or "")
         host = raw
@@ -179,6 +258,7 @@ def rank_live_assets(assets: list[dict[str, Any]]) -> list[dict[str, Any]]:
     indexed = list(enumerate(assets))
     indexed.sort(key=lambda pair: (-score(pair[1]), pair[0]))
     return [item for _, item in indexed]
+
 
 _STAGE_TIMEOUTS = {"subfinder": 90, "alterx": 45, "dnsx": 120, "puredns": 120, "httpx": 120}
 _MAX_DNS_RECORDS_IN_OUTPUT = 50
@@ -406,9 +486,7 @@ class AssetDiscoverTool(BaseCLITool):
             cmd.extend(["-p", ports])
         return cmd
 
-    def build_alterx_command(
-        self, seeds_file: Path, limit: int, ctx: ToolContext
-    ) -> list[str]:
+    def build_alterx_command(self, seeds_file: Path, limit: int, ctx: ToolContext) -> list[str]:
         cfg = load_toolchain_config(ctx)
         alt_cfg = get_section(cfg, "alterx")
         alterx_bin = self._bin("alterx") or "alterx"
@@ -511,7 +589,9 @@ class AssetDiscoverTool(BaseCLITool):
         started = time.perf_counter()
         meta: dict[str, Any] = {"stage": name, "status": "ok"}
         try:
-            code, out, err = self.run_subprocess(cmd, timeout=max(5, int(timeout)), input_text=input_text)
+            code, out, err = self.run_subprocess(
+                cmd, timeout=max(5, int(timeout)), input_text=input_text
+            )
         except subprocess.TimeoutExpired:
             meta.update(status="timeout", duration_ms=int(timeout * 1000))
             meta["error"] = f"{name} 阶段超时（>{int(timeout)}s）"
@@ -539,8 +619,7 @@ class AssetDiscoverTool(BaseCLITool):
                 ]
             elif isinstance(value, dict):
                 cleaned[key] = {
-                    str(k): self.redact_text(str(v))[:300]
-                    for k, v in list(value.items())[:20]
+                    str(k): self.redact_text(str(v))[:300] for k, v in list(value.items())[:20]
                 }
             else:
                 cleaned[key] = value
@@ -642,7 +721,9 @@ class AssetDiscoverTool(BaseCLITool):
         warnings: list[str],
     ) -> list[str]:
         if self._bin("alterx") is None:
-            warnings.append("alterx æœªå®‰è£…ï¼Œè·³è¿‡æŽ’åˆ—æ‰©é¢ï¼ˆdeep_mode é™çº§ä¸ºè¢«åŠ¨æžšä¸¾ + DNS è§£æžï¼‰")
+            warnings.append(
+                "alterx æœªå®‰è£…ï¼Œè·³è¿‡æŽ’åˆ—æ‰©é¢ï¼ˆdeep_mode é™çº§ä¸ºè¢«åŠ¨æžšä¸¾ + DNS è§£æžï¼‰"
+            )
             pipeline.append({"stage": "alterx", "status": "skipped", "reason": "binary_missing"})
             return []
         budget = min(_STAGE_TIMEOUTS["alterx"], deadline - time.monotonic())
@@ -659,7 +740,9 @@ class AssetDiscoverTool(BaseCLITool):
             out = self._read_stage_file(out_file, out)
         pipeline.append(meta)
         if code not in self.success_exit_codes:
-            warnings.append(f"alterx æŽ’åˆ—ç”Ÿæˆå¤±è´¥ï¼ˆexit={code}ï¼‰ï¼Œå·²å›žé€€ä»…ä½¿ç”¨è¢«åŠ¨æžšä¸¾ç§å­")
+            warnings.append(
+                f"alterx æŽ’åˆ—ç”Ÿæˆå¤±è´¥ï¼ˆexit={code}ï¼‰ï¼Œå·²å›žé€€ä»…ä½¿ç”¨è¢«åŠ¨æžšä¸¾ç§å­"
+            )
             return []
         domain_suffix = f".{domain}"
         results: list[str] = []
@@ -690,9 +773,15 @@ class AssetDiscoverTool(BaseCLITool):
         warnings: list[str],
     ) -> tuple[list[str], list[dict[str, Any]]]:
         cfg = load_toolchain_config(ctx)
-        requested = str(
-            args.get("resolver_tool") or get_section(cfg, "asset_discover").get("resolver_tool") or "auto"
-        ).strip().lower()
+        requested = (
+            str(
+                args.get("resolver_tool")
+                or get_section(cfg, "asset_discover").get("resolver_tool")
+                or "auto"
+            )
+            .strip()
+            .lower()
+        )
         if requested not in {"auto", "dnsx", "puredns", "none"}:
             requested = "auto"
         if requested == "none" or not candidates:
@@ -710,14 +799,20 @@ class AssetDiscoverTool(BaseCLITool):
         if not use_puredns:
             if self._bin("dnsx") is None:
                 if self._bin("puredns") is None:
-                    warnings.append("dnsx/puredns å‡æœªå®‰è£…ï¼Œè·³è¿‡ä¸»åŠ¨è§£æžï¼ˆdeep_mode ä»…åšæŽ’åˆ—æ‰©é¢ï¼‰")
-                    pipeline.append({"stage": "dnsx", "status": "skipped", "reason": "binary_missing"})
+                    warnings.append(
+                        "dnsx/puredns å‡æœªå®‰è£…ï¼Œè·³è¿‡ä¸»åŠ¨è§£æžï¼ˆdeep_mode ä»…åšæŽ’åˆ—æ‰©é¢ï¼‰"
+                    )
+                    pipeline.append(
+                        {"stage": "dnsx", "status": "skipped", "reason": "binary_missing"}
+                    )
                     return candidates, []
                 use_puredns = True
             else:
                 budget = min(_STAGE_TIMEOUTS["dnsx"], deadline - time.monotonic())
                 if budget <= 5:
-                    pipeline.append({"stage": "dnsx", "status": "skipped", "reason": "budget_exhausted"})
+                    pipeline.append(
+                        {"stage": "dnsx", "status": "skipped", "reason": "budget_exhausted"}
+                    )
                     return candidates, []
                 with tool_tempdir(ctx, prefix="dnsx-") as tmp:
                     hosts_file = Path(tmp) / "hosts.txt"
@@ -729,7 +824,9 @@ class AssetDiscoverTool(BaseCLITool):
                     out = self._read_stage_file(out_file, out)
                 records = self._parse_dnsx_jsonl(out) if code in self.success_exit_codes else []
                 if code not in self.success_exit_codes:
-                    warnings.append(f"dnsx è§£æžå¤±è´¥ï¼ˆexit={code}ï¼‰ï¼Œå·²å›žé€€æœªè§£æžå€™é€‰åˆ—è¡¨")
+                    warnings.append(
+                        f"dnsx è§£æžå¤±è´¥ï¼ˆexit={code}ï¼‰ï¼Œå·²å›žé€€æœªè§£æžå€™é€‰åˆ—è¡¨"
+                    )
                     pipeline.append(meta)
                     return candidates, []
                 filtered: list[dict[str, Any]] = []
@@ -751,14 +848,17 @@ class AssetDiscoverTool(BaseCLITool):
             warnings.append("puredns æœªå®‰è£…ï¼Œè·³è¿‡ä¸»åŠ¨è§£æž")
             pipeline.append({"stage": "puredns", "status": "skipped", "reason": "binary_missing"})
             return candidates, []
-        if resolve_binary("massdns") is None and not str(
-            get_section(cfg, "puredns").get("massdns_path") or ""
-        ).strip():
+        if (
+            resolve_binary("massdns") is None
+            and not str(get_section(cfg, "puredns").get("massdns_path") or "").strip()
+        ):
             if self._bin("dnsx") is None:
                 warnings.append(
                     "puredns ç¼ºå°‘ massdns ä¾èµ–ä¸” dnsx ä¸å¯ç”¨ï¼Œè·³è¿‡ä¸»åŠ¨è§£æžï¼ˆå¯é…ç½® puredns.massdns_pathï¼‰"
                 )
-                pipeline.append({"stage": "puredns", "status": "skipped", "reason": "massdns_missing"})
+                pipeline.append(
+                    {"stage": "puredns", "status": "skipped", "reason": "massdns_missing"}
+                )
                 return candidates, []
             warnings.append(
                 "puredns å·²å®‰è£…ä½†ç¼ºå°‘ massdns ä¾èµ–ï¼ˆWindows éœ€æ‰‹åŠ¨æž„å»ºï¼‰ï¼Œå·²è‡ªåŠ¨å›žé€€ dnsx"
@@ -777,7 +877,9 @@ class AssetDiscoverTool(BaseCLITool):
             hosts_file.write_text("\n".join(candidates) + "\n", encoding="utf-8")
             cmd = self.build_puredns_command(hosts_file, out_file, args, ctx)
             code, out, _, meta = self._stage("puredns", cmd, budget)
-            resolved_text = out_file.read_text(encoding="utf-8", errors="replace") if out_file.exists() else out
+            resolved_text = (
+                out_file.read_text(encoding="utf-8", errors="replace") if out_file.exists() else out
+            )
         if code not in self.success_exit_codes:
             warnings.append(f"puredns è§£æžå¤±è´¥ï¼ˆexit={code}ï¼‰ï¼Œå·²å›žé€€æœªè§£æžå€™é€‰åˆ—è¡¨")
             pipeline.append(meta)
@@ -848,20 +950,44 @@ class AssetDiscoverTool(BaseCLITool):
             out2 = self._read_stage_file(httpx_out, out2)
         parsed = self.parse_jsonl_output(code2, out2, err2, limit=100000)
         all_live = [self._redact_asset(item) for item in parsed.get("findings", [])]
-        live_total = int(parsed.get("findings_count") or len(all_live))
+        # 通配泛解析会制造几十上百个同页面"资产"，先折叠再排名和落库
+        all_live, wildcard_folded = collapse_wildcard_clusters(all_live)
+        meta2["wildcard_folded"] = len(wildcard_folded)
+        live_total = len(all_live)
         ranked_live = rank_live_assets(all_live)
         live_assets = ranked_live[:50]
         meta2["count"] = live_total
         pipeline.append(meta2)
 
         persisted = self._persist_inventory(ctx, domain, all_seeds, all_resolved, all_live)
-        if code2 in self.success_exit_codes and ctx.engagement_id and probe_hosts:
+        # 只有「真的拿到 HTTP 响应」的主机才能标 live。
+        # 旧实现用的是聚合值 `live_total`：只要这一批里有一台活，整批 probe_hosts 都被
+        # 写成 probe_status=live —— 超时（exit 124）或部分失败时，几千条从未发过请求的
+        # 主机就这样被标成"已探活"，之后 probe_from_inventory 的 eligible 判定也跟着失真。
+        if ctx.engagement_id and probe_hosts:
+            live_hosts_now = {_asset_host(item) for item in all_live if _asset_host(item)}
+            probed_live = [h for h in probe_hosts if h in live_hosts_now]
+            probed_dead = [h for h in probe_hosts if h not in live_hosts_now]
+            completed = code2 in self.success_exit_codes
             with contextlib.suppress(sqlite3.Error):
-                ctx.db.mark_hosts_probed(
-                    engagement_id=ctx.engagement_id,
-                    hosts=probe_hosts,
-                    probe_status="live" if live_total else "no_http",
-                )
+                if probed_live:
+                    ctx.db.mark_hosts_probed(
+                        engagement_id=ctx.engagement_id,
+                        hosts=probed_live,
+                        probe_status="live",
+                    )
+                # 超时/失败时其余主机保持"未探测"，不要伪造成 no_http，更不要写 live
+                if completed and probed_dead:
+                    ctx.db.mark_hosts_probed(
+                        engagement_id=ctx.engagement_id,
+                        hosts=probed_dead,
+                        probe_status="no_http",
+                    )
+            meta2["probe_status_assigned"] = {
+                "live": len(probed_live),
+                "no_http": len(probed_dead) if completed else 0,
+                "left_unprobed": 0 if completed else len(probed_dead),
+            }
 
         res: dict[str, Any] = dict(base_res)
         res.update(
@@ -1115,7 +1241,9 @@ class AssetDiscoverTool(BaseCLITool):
             "max_dns_hosts": max_dns_hosts,
             "policy_excluded_seeds": policy_excluded_seeds,
             "permutations_count": len(permutations),
-            "resolved_count": sum(1 for r in dns_records if r.get("a") or r.get("aaaa") or r.get("cname")),
+            "resolved_count": sum(
+                1 for r in dns_records if r.get("a") or r.get("aaaa") or r.get("cname")
+            ),
             "subdomains_count": len(all_resolved),
             "subdomains": all_resolved[:100],
             "subdomains_truncated": len(all_resolved) > 100,

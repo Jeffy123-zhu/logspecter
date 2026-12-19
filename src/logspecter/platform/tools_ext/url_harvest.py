@@ -123,7 +123,10 @@ def _find_binary(name: str) -> str | None:
 def _is_static_asset(url: str) -> bool:
     parsed = urlparse(url)
     path_and_query = f"{parsed.path}{('?' + parsed.query) if parsed.query else ''}"
-    return _STATIC_EXT_RE.search(parsed.path) is not None or _STATIC_EXT_RE.search(path_and_query) is not None
+    return (
+        _STATIC_EXT_RE.search(parsed.path) is not None
+        or _STATIC_EXT_RE.search(path_and_query) is not None
+    )
 
 
 def _normalize_api_prefix(path: str) -> str | None:
@@ -261,7 +264,9 @@ class UrlHarvestTool(BaseTool):
         )
 
     @staticmethod
-    def _run_cli_lines(cmd: list[str], *, timeout: float, input_text: str | None = None) -> list[str]:
+    def _run_cli_lines(
+        cmd: list[str], *, timeout: float, input_text: str | None = None
+    ) -> list[str]:
         proc = subprocess.run(
             cmd,
             input=input_text,
@@ -366,7 +371,11 @@ class UrlHarvestTool(BaseTool):
                     break
 
                 batch: list[tuple[str, int]] = []
-                while queue and len(batch) < concurrency and (pages_fetched + len(batch)) < _MAX_CRAWL_PAGES:
+                while (
+                    queue
+                    and len(batch) < concurrency
+                    and (pages_fetched + len(batch)) < _MAX_CRAWL_PAGES
+                ):
                     u, depth = queue.popleft()
                     clean_u, _ = urldefrag(u)
                     if clean_u in visited or not _same_domain_scope(clean_u, domain):
@@ -387,18 +396,26 @@ class UrlHarvestTool(BaseTool):
                         per_req = min(10.0, rem)
                         if transport == "curl":
                             got = await asyncio.to_thread(
-                                curl_request, target_u, timeout=per_req,
-                                follow_redirects=True, max_bytes=_MAX_RESPONSE_BYTES,
+                                curl_request,
+                                target_u,
+                                timeout=per_req,
+                                follow_redirects=True,
+                                max_bytes=_MAX_RESPONSE_BYTES,
                             )
-                            ctype = str((got.get("headers") or {}).get("content-type") or "").lower()
+                            ctype = str(
+                                (got.get("headers") or {}).get("content-type") or ""
+                            ).lower()
                             if ctype and not any(
-                                t in ctype
-                                for t in ("html", "xml", "json", "javascript", "text/")
+                                t in ctype for t in ("html", "xml", "json", "javascript", "text/")
                             ):
                                 return target_u, depth, []
                             text = (got.get("_raw_body") or "")[:_MAX_RESPONSE_BYTES]
-                            return target_u, depth, self._extract_links_from_html(
-                                got.get("final_url") or target_u, text, domain
+                            return (
+                                target_u,
+                                depth,
+                                self._extract_links_from_html(
+                                    got.get("final_url") or target_u, text, domain
+                                ),
                             )
                         chunks: list[bytes] = []
                         total_bytes = 0
@@ -415,7 +432,9 @@ class UrlHarvestTool(BaseTool):
                                         for t in ("html", "xml", "json", "javascript", "text/")
                                     ):
                                         return target_u, depth, []
-                                    async for chunk in resp.aiter_bytes(chunk_size=_STREAM_CHUNK_SIZE):
+                                    async for chunk in resp.aiter_bytes(
+                                        chunk_size=_STREAM_CHUNK_SIZE
+                                    ):
                                         if not chunk:
                                             continue
                                         take = min(len(chunk), _MAX_RESPONSE_BYTES - total_bytes)
@@ -447,7 +466,11 @@ class UrlHarvestTool(BaseTool):
                         if link not in collected_set:
                             collected_set.add(link)
                             collected.append(link)
-                        if depth + 1 <= max_depth and link not in visited and not _is_static_asset(link):
+                        if (
+                            depth + 1 <= max_depth
+                            and link not in visited
+                            and not _is_static_asset(link)
+                        ):
                             queue.append((link, depth + 1))
 
         return collected[:max_urls], pages_fetched, timed_out
@@ -535,7 +558,9 @@ class UrlHarvestTool(BaseTool):
         except (TypeError, ValueError):
             concurrency = 5
         try:
-            wall_timeout = max(10.0, min(_MAX_WALL_TIMEOUT, float(args.get("timeout", _MAX_WALL_TIMEOUT))))
+            wall_timeout = max(
+                10.0, min(_MAX_WALL_TIMEOUT, float(args.get("timeout", _MAX_WALL_TIMEOUT)))
+            )
         except (TypeError, ValueError):
             wall_timeout = _MAX_WALL_TIMEOUT
 
