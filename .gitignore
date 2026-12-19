@@ -15,7 +15,10 @@ htmlcov/
 .vscode/
 *.log
 *.log.gz
-bench/
+# bench/ holds scratch output; only the corpus generator and its README are tracked
+bench/*
+!bench/generate_corpus.py
+!bench/README.md
 scratch/
 .logspecter-baseline.json
 
