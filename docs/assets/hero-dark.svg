@@ -37,7 +37,7 @@
   <!-- Title & Tagline -->
   <text x="234" y="102" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="52" font-weight="800" letter-spacing="-1.2">LogSpecter</text>
   <rect x="536" y="68" width="76" height="26" rx="13" fill="#1E293B" stroke="#38BDF8" stroke-width="1.2"/>
-  <text x="574" y="85" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">v1.1.0</text>
+  <text x="574" y="85" text-anchor="middle" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700">v1.2.0</text>
 
   <text x="236" y="136" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" font-weight="500">
     Schema-Aware Secret Scanner · SpecterQL · Cross-Log Blast-Radius Engine
