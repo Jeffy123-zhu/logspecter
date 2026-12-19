@@ -1,6 +1,6 @@
 # 核验记录 — 三个待确认项的实测结果
 
-对象：LogSpecter 工作树 `C:\Users\17628\.gemini\antigravity\scratch\logspecter`
+对象：LogSpecter 工作树 `<workspace>/logspecter`
 时间：2026-12-05 下午（America/New_York）
 
 ---
