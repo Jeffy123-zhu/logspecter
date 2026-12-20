@@ -1,4 +1,4 @@
-<!-- mcp-name: io.github.jeffy123-zhu/logspecter -->
+<!-- mcp-name: io.github.Jeffy123-zhu/logspecter -->
 <div align="center">
 
 <picture>

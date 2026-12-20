@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 
-LABEL io.modelcontextprotocol.server.name="io.github.jeffy123-zhu/logspecter"
+LABEL io.modelcontextprotocol.server.name="io.github.Jeffy123-zhu/logspecter"
 LABEL org.opencontainers.image.source="https://github.com/Jeffy123-zhu/logspecter"
 
 WORKDIR /app

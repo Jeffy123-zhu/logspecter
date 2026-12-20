@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.jeffy123-zhu/logspecter",
+  "name": "io.github.Jeffy123-zhu/logspecter",
   "title": "LogSpecter MCP Server",
   "description": "Schema-aware cloud log secret scanner, SpecterQL engine & blast-radius analyzer (~35 MiB RSS).",
   "repository": {
