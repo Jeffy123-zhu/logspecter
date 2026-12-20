@@ -19,7 +19,7 @@ __all__ = [
     "scan",
 ]
 
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 
 
 def __getattr__(name: str):  # pragma: no cover - 惰性导出，避免导入 CLI 时拉起全部依赖
