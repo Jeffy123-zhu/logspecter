@@ -1,3 +1,4 @@
+<!-- mcp-name: io.github.jeffy123-zhu/logspecter -->
 <div align="center">
 
 <picture>
