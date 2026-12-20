@@ -371,15 +371,19 @@ class Scanner:
 
             line_start = hay.rfind(newline, 0, index) + 1
             found = hay.find(newline, index)
-            line_end = total if found < 0 else found
-            # 出现位置单调递增，直接推进到下一行，天然完成同行去重。
-            position = line_end + 1
+            raw_line_end = total if found < 0 else found
+            next_line = raw_line_end + 1
+            line_end = raw_line_end
             if line_end > line_start and hay[line_end - 1] == 13:  # 去掉行尾 \r
                 line_end -= 1
             if line_end - line_start > max_line:
                 line_end = line_start + max_line
+            if index >= line_end:
+                position = next_line
+                continue
 
             if multi_group and not prefilter.present_except_driver(hay, line_start, line_end):
+                position = next_line
                 continue
 
             # 关键优化：字面量在匹配中的前缀宽度已知时，只在少数确定位置上做锚定
@@ -398,9 +402,16 @@ class Scanner:
                         break
                     lo += 1
                 if not matched:
+                    # 同行后面可能还有真正的匹配（例如 "Redis backend (redis://user:pass@host)"），
+                    # 仅推进到当前命中之后而非跳过整行；若已达 max_line 上限则直接跳下一行。
+                    position = (index + 1) if (index + 1) < line_end else next_line
                     continue
             elif regex.search(data, line_start, line_end) is None:
+                position = next_line
                 continue
+
+            # 已确认该行命中，_process_line 会扫描整行全部匹配，直接推进到下一行完成去重。
+            position = next_line
 
             self._process_line(
                 entry, data, lowered, line_start, line_end, hits, source, base_offset, chunk_index

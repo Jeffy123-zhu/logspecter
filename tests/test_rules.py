@@ -361,3 +361,26 @@ class TestRuleSetSerialization:
 
         restored = pickle.loads(pickle.dumps(ruleset))
         assert len(restored) == len(ruleset)
+
+
+class TestPrefilterRegression:
+    def test_same_line_prefix_literal_does_not_skip_real_redis_uri(self, ruleset: RuleSet) -> None:
+        from logspecter.scanner import Scanner
+
+        secret = "K9xM4pQ7" + "vR2wZ8nL5tY3bF6h"
+        line = (
+            f"2026-12-19 INFO bindu: x402 nonce store: Redis backend "
+            f"(redis://default:{secret}@127.0.0.1:6379/0)\n"
+        ).encode()
+        chunk = Scanner(ruleset).scan_chunk(line, source="bindu.log")
+        hits = [f for f in chunk.findings if f.rule_id == "db-connection-uri-password"]
+        assert len(hits) == 1
+
+    def test_empty_username_redis_uri_is_detected_once(self, ruleset: RuleSet) -> None:
+        from logspecter.scanner import Scanner
+
+        secret = "K9xM4pQ7" + "vR2wZ8nL5tY3bF6h"
+        line = f"INFO connected to redis://:{secret}@127.0.0.1:6379/0\n".encode()
+        chunk = Scanner(ruleset).scan_chunk(line, source="bindu.log")
+        hits = [f for f in chunk.findings if f.rule_id == "db-connection-uri-password"]
+        assert len(hits) == 1

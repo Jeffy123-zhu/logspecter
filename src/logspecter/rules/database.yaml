@@ -10,7 +10,7 @@ rules:
     description: postgres/mysql/mongodb/redis/amqp 等连接串中的明文口令。
     severity: critical
     confidence: high
-    pattern: '\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis(?:s)?|amqps?|mssql|clickhouse|cassandra|elasticsearch)://[^:@/\s"'']{1,64}:([^@/\s"'']{4,128})@'
+    pattern: '\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis(?:s)?|amqps?|mssql|clickhouse|cassandra|elasticsearch)://[^:@/\s"'']{0,64}:([^@/\s"'']{4,128})@'
     capture: 1
     ignore_case: true
     entropy:
