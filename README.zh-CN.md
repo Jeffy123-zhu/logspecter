@@ -1,8 +1,14 @@
 # LogSpecter
-[![PyPI version](https://img.shields.io/pypi/v/logspecter.svg)](https://pypi.org/project/logspecter/)
-[![Python Version](https://img.shields.io/pypi/pyversions/logspecter.svg)](https://pypi.org/project/logspecter/)
-[![CI Status](https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeffy123-zhu/logspecter/actions)
-[![License](https://img.shields.io/github/license/Jeffy123-zhu/logspecter.svg)](https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14441/badge)](https://www.bestpractices.dev/projects/14441)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Jeffy123-zhu/logspecter/badge)](https://scorecard.dev/viewer/?uri=github.com/Jeffy123-zhu/logspecter)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Jeffy123-zhu_logspecter&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Jeffy123-zhu_logspecter)
+[![BlackArch Linux](https://img.shields.io/badge/BlackArch%20Linux-official-B91C1C?style=flat-square&logo=archlinux&logoColor=white)](https://github.com/BlackArch/blackarch/tree/master/packages/logspecter)
+[![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-active-0F766E?style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=logspecter)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-LogSpecter%20Action-7C3AED?style=flat-square&logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/logspecter-secret-scan)
+[![PyPI version](https://img.shields.io/pypi/v/logspecter.svg?style=flat-square&color=0284C7)](https://pypi.org/project/logspecter/)
+[![Python Version](https://img.shields.io/pypi/pyversions/logspecter.svg?style=flat-square)](https://pypi.org/project/logspecter/)
+[![CI Status](https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jeffy123-zhu/logspecter/actions)
+[![License](https://img.shields.io/github/license/Jeffy123-zhu/logspecter.svg?style=flat-square&color=059669)](https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE)
 
 **面向云端结构化日志的凭据泄露扫描器。** 正则负责初筛，香农熵与启发式层负责判断「像不像真钥匙」，
 JSON 结构层负责回答「谁、通过哪个字段、泄露了什么」。扫几十 GB 日志内存不涨。
