@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from logspecter.blast_radius.models import (
     BlastAssessment,
     BlastRadiusReport,
@@ -145,9 +147,14 @@ def test_passive_blast_radius_import_creates_open_hypothesis(tmp_path: Path) -> 
 
 
 def test_rest_ingest_core_endpoint_redacts_and_gates_scope(tmp_path: Path, monkeypatch) -> None:
+    pytest.importorskip("starlette")
+    pytest.importorskip("httpx")
     from starlette.testclient import TestClient
 
-    from logspecter.platform.server import create_app
+    try:
+        from logspecter.platform.server import create_app
+    except ImportError as exc:
+        pytest.skip(f"optional platform server dependency unavailable: {exc}")
 
     monkeypatch.setenv("LOGSPECTER_PLATFORM_TOKEN", "test-token-bridge")
     db_path = tmp_path / "rest_bridge.db"
