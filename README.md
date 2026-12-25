@@ -9,34 +9,25 @@
 
 <br/>
 
-**Schema-aware secret scanner, query engine, and blast-radius analyzer for cloud logs.**<br/>
-Not *"a suspicious string on line 800"* — the actual identity, the actual API call, the exact JSON path, and the post-leak blast radius.
+**Stop leaking secrets into cloud logs and AI agents.**<br/>
+Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQL` engine, and post-leak blast-radius analyzer — 100% offline, zero outbound calls.
 
 <p>
-  <a href="https://www.bestpractices.dev/projects/14441"><img src="https://www.bestpractices.dev/projects/14441/badge" alt="OpenSSF Best Practices"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/Jeffy123-zhu/logspecter"><img src="https://api.scorecard.dev/projects/github.com/Jeffy123-zhu/logspecter/badge" alt="OpenSSF Scorecard"></a>
-  <a href="https://sonarcloud.io/summary/new_code?id=Jeffy123-zhu_logspecter"><img src="https://sonarcloud.io/api/project_badges/measure?project=Jeffy123-zhu_logspecter&metric=alert_status" alt="Quality Gate Status"></a>
-  <a href="https://github.com/BlackArch/blackarch/tree/master/packages/logspecter"><img src="https://img.shields.io/badge/BlackArch%20Linux-official-1793D1?style=flat-square&logo=archlinux&logoColor=white" alt="BlackArch Linux"></a>
-  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=logspecter"><img src="https://img.shields.io/badge/MCP%20Registry-active-0F766E?style=flat-square" alt="Official MCP Registry"></a>
-  <a href="https://glama.ai/mcp/servers/Jeffy123-zhu/logspecter"><img src="https://img.shields.io/badge/Glama%20MCP-rated%20A-16A34A?style=flat-square" alt="Glama MCP Rated A"></a>
-  <a href="https://github.com/Jeffy123-zhu/logspecter/attestations"><img src="https://img.shields.io/badge/SLSA-Level%203-2563EB?style=flat-square" alt="SLSA Level 3 Provenance"></a>
-  <a href="https://doi.org/10.5281/zenodo.25640660"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25640660.svg" alt="DOI 10.5281/zenodo.25640660"></a>
-  <a href="https://github.com/marketplace/actions/logspecter-secret-scan"><img src="https://img.shields.io/badge/GitHub%20Marketplace-LogSpecter%20Action-7C3AED?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Marketplace"></a>
-  <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/v/logspecter.svg?style=flat-square&color=0284C7" alt="PyPI version"></a>
-  <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/pyversions/logspecter.svg?style=flat-square" alt="Python Version"></a>
-  <a href="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml"><img src="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Status"></a>
-  <a href="https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-059669?style=flat-square" alt="License"></a>
-  <a href="https://github.com/Jeffy123-zhu/logspecter/stargazers"><img src="https://img.shields.io/github/stars/Jeffy123-zhu/logspecter?style=flat-square" alt="GitHub stars"></a>
   <a href="https://pepy.tech/project/logspecter"><img src="https://img.shields.io/pepy/dt/logspecter?style=flat-square&color=4F46E5" alt="PyPI Downloads"></a>
+  <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/v/logspecter.svg?style=flat-square&color=0284C7" alt="PyPI version"></a>
+  <a href="https://github.com/BlackArch/blackarch/tree/master/packages/logspecter"><img src="https://img.shields.io/badge/BlackArch%20Linux-official-1793D1?style=flat-square&logo=archlinux&logoColor=white" alt="BlackArch Linux"></a>
+  <a href="https://github.com/Jeffy123-zhu/logspecter/attestations"><img src="https://img.shields.io/badge/SLSA-Level%203-2563EB?style=flat-square" alt="SLSA Level 3 Provenance"></a>
+  <a href="https://www.bestpractices.dev/projects/14441"><img src="https://www.bestpractices.dev/projects/14441/badge" alt="OpenSSF Best Practices"></a>
+  <a href="https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-059669?style=flat-square" alt="License"></a>
 </p>
 
 <p>
   <a href="#quick-start">Quick Start</a> ·
+  <a href="#mcp-server-ai-agents">MCP / AI Shield</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#specterql">SpecterQL</a> ·
   <a href="#blast-radius">Blast-Radius</a> ·
   <a href="#plugin-sdk">Plugin SDK</a> ·
-  <a href="#mcp-server-ai-agents">MCP Server</a> ·
   <a href="#github-action--sarif-210">CI &amp; SARIF</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="README.zh-CN.md">中文文档</a>
@@ -54,6 +45,7 @@ Not *"a suspicious string on line 800"* — the actual identity, the actual API 
 
 | Pillar | What you get out of the box |
 | :--- | :--- |
+| **AI / MCP Secret Shield (`logspecter mcp`)** | Offline stdio MCP server (Official MCP Registry, Glama Grade A) for Claude Code, Cursor & Antigravity — scan and redact logs locally before secrets ever reach an LLM. |
 | **Flat-Memory Streaming + Anti-OOM** | Line-aligned `mmap` / buffered chunks, bounded worker queues (~35 MiB RSS whether scanning 256 MiB or 30 GiB), giant-line caps, and zip-bomb ratio circuit breakers for `.gz` / `.bz2` / `.xz`. |
 | **Zero-Noise Detection + ReDoS AST Guard** | Occurrence-driven `ScreenTree` prefilter, per-rule Shannon entropy + charset coverage + base64 decode-back + linguistic checks, plus static regex AST ReDoS auditing (`rules validate --strict-redos`). |
 | **Cloud-Native Schema Context** | Rust-backed `orjson` parsing with recursive nested-JSON expansion for **AWS CloudTrail**, **GCP Cloud Logging**, **Kubernetes Audit**, **Azure Activity Log**, **ECS**, and **Logback / Log4j2 MDC**. |
@@ -226,7 +218,7 @@ jobs:
 ```yaml
 repos:
   - repo: https://github.com/Jeffy123-zhu/logspecter
-    rev: v1.1.0
+    rev: v1.2.3
     hooks:
       - id: logspecter
 ```
@@ -380,5 +372,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [`good first issue`](https://github.c
   <a href="https://github.com/Triple-S-Sajjad"><img src="https://github.com/Triple-S-Sajjad.png?size=60" width="60" height="60" alt="Triple-S-Sajjad" /></a>
   <a href="https://github.com/cnYui"><img src="https://github.com/cnYui.png?size=60" width="60" height="60" alt="cnYui" /></a>
   <br/><br/>
-  <sub>Licensed under the <a href="LICENSE">Apache-2.0 License</a>.</sub>
+  <sub>Licensed under the <a href="LICENSE">Apache-2.0 License</a> · <a href="https://doi.org/10.5281/zenodo.25640660">Zenodo DOI 10.5281/zenodo.25640660</a> · <a href="https://glama.ai/mcp/servers/Jeffy123-zhu/logspecter">Glama MCP Grade A</a> · <a href="https://scorecard.dev/viewer/?uri=github.com/Jeffy123-zhu/logspecter">OpenSSF Scorecard</a> · <a href="https://sonarcloud.io/summary/new_code?id=Jeffy123-zhu_logspecter">SonarCloud</a> · <a href="https://github.com/marketplace/actions/logspecter-secret-scan">GitHub Action</a></sub>
 </div>
