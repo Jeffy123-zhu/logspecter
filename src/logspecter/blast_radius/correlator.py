@@ -26,7 +26,16 @@ __all__ = [
 ]
 
 DEFAULT_WINDOW_SECONDS = 24 * 3600
+SUPPORTED_AUDIT_SCHEMAS = frozenset(
+    {
+        "aws-cloudtrail",
+        "kubernetes-audit",
+        "gcp-cloud-logging",
+        "azure-activity-log",
+    }
+)
 _AWS_AKID_RE = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
+_AZURE_SUB_RE = re.compile(r"/subscriptions/([^/]+)", re.IGNORECASE)
 _LOOPBACK_IPS = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
@@ -66,15 +75,30 @@ def _extract_aws_access_key_id(record: Mapping[str, Any]) -> str:
     return ""
 
 
+def _extract_azure_subscription(record: Mapping[str, Any]) -> str:
+    sub = record.get("subscriptionId")
+    if isinstance(sub, str) and sub.strip():
+        return sub.strip()
+    rid = record.get("resourceId")
+    if isinstance(rid, str):
+        m = _AZURE_SUB_RE.search(rid)
+        if m:
+            return m.group(1)
+    return ""
+
+
 def parse_audit_record(
     record: Mapping[str, Any], *, source: str = "", line: int = 0
 ) -> AuditEvent | None:
-    """将单条 CloudTrail / K8s Audit JSON 记录转为 :class:`AuditEvent`。"""
+    """将单条 CloudTrail / K8s / GCP / Azure 审计 JSON 记录转为 :class:`AuditEvent`。"""
     ctx = cloud.extract_context(record)
     schema = ctx.get("schema", "")
-    if schema not in ("aws-cloudtrail", "kubernetes-audit"):
+    if schema not in SUPPORTED_AUDIT_SCHEMAS:
         return None
     ts_raw = ctx.get("timestamp", "")
+    account = ctx.get("account", "")
+    if not account and schema == "azure-activity-log":
+        account = _extract_azure_subscription(record)
     return AuditEvent(
         schema=schema,
         timestamp=parse_iso_timestamp(ts_raw),
@@ -85,7 +109,7 @@ def parse_audit_record(
         service=ctx.get("service", ""),
         region=ctx.get("region", ""),
         source_ip=ctx.get("source_ip", ""),
-        account=ctx.get("account", ""),
+        account=account,
         namespace=_extract_k8s_namespace(record) if schema == "kubernetes-audit" else "",
         outcome=ctx.get("outcome", ""),
         access_key_id=_extract_aws_access_key_id(record) if schema == "aws-cloudtrail" else "",

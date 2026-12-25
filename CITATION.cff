@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use LogSpecter in your research or security operations, please cite it using this metadata."
+title: "LogSpecter: A Schema-Aware Secret Scanner, Query Engine, and Blast-Radius Analyzer for Multi-Gigabyte Cloud Logs"
+type: software
+version: "1.2.2"
+date-released: "2026-12-24"
+license: Apache-2.0
+repository-code: "https://github.com/Jeffy123-zhu/logspecter"
+url: "https://pypi.org/project/logspecter/"
+keywords:
+  - cybersecurity
+  - secret-scanning
+  - cloud-security
+  - devsecops
+  - dfir
+  - cloudtrail
+  - kubernetes-audit
+  - sarif
+  - shannon-entropy
+authors:
+  - family-names: Zhu
+    given-names: Runze
+    affiliation: "Rochester Institute of Technology"
+    orcid: "https://orcid.org/0009-0007-8441-9595"
+preferred-citation:
+  type: software
+  title: "LogSpecter: A Schema-Aware Secret Scanner, Query Engine, and Blast-Radius Analyzer for Multi-Gigabyte Cloud Logs"
+  authors:
+    - family-names: Zhu
+      given-names: Runze
+  year: 2026
+  url: "https://github.com/Jeffy123-zhu/logspecter"

@@ -1562,6 +1562,30 @@ def create_app(
             }
         )
 
+    async def ingest_core_report(request: Request) -> JSONResponse:
+        from logspecter.platform.core_bridge import ingest_core_json_passive
+
+        engagement_id = str(request.path_params.get("id") or "").strip()
+        if not db.get_engagement(engagement_id):
+            return JSONResponse({"error": "engagement not found"}, status_code=404)
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"error": "invalid JSON body"}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "JSON object expected"}, status_code=400)
+        payload = body.get("report") if isinstance(body.get("report"), dict) else body
+        create_hyps = bool(body.get("create_hypotheses", False))
+        min_risk = int(body.get("min_risk_score", 40) or 40)
+        summary = ingest_core_json_passive(
+            db,
+            engagement_id,
+            payload,
+            create_hypotheses=create_hyps,
+            min_risk_score=min_risk,
+        )
+        return JSONResponse(summary.to_dict())
+
     async def get_handoff(request: Request) -> JSONResponse:
         engagement_id = str(request.path_params.get("id") or "").strip()
         if db.get_engagement(engagement_id) is None:
@@ -1715,6 +1739,7 @@ def create_app(
         Route("/api/engagements/{id}/findings", get_findings, methods=["GET"]),
         Route("/api/engagements/{id}/orchestrate", orchestrate_engagement, methods=["POST"]),
         Route("/api/engagements/{id}/hypotheses", get_hypotheses, methods=["GET"]),
+        Route("/api/engagements/{id}/ingest-core", ingest_core_report, methods=["POST"]),
         Route("/api/engagements/{id}/handoff", get_handoff, methods=["GET"]),
         Route("/api/engagements/{id}/agent-runs", get_agent_runs, methods=["GET"]),
         Route(

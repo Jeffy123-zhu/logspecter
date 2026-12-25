@@ -2443,7 +2443,10 @@ class PlatformDB:
 
             chain = list(current["evidence_chain"])
             if isinstance(evidence, dict) and evidence:
-                step = dict(evidence)
+                from logspecter.platform.evidence_schema import normalize_evidence_step
+
+                canonical = normalize_evidence_step(evidence).to_dict()
+                step = {**evidence, **canonical}
                 step["seq"] = len(chain) + 1
                 step.setdefault("at", _utc_now())
                 chain.append(step)

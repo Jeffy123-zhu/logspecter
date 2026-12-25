@@ -214,3 +214,125 @@ def test_cli_blast_radius_json_md_and_sarif(tmp_path: Path) -> None:
     sarif_doc = json.loads(res_sarif.output)
     assert sarif_doc["version"] == "2.1.0"
     assert sarif_doc["runs"][0]["results"][0]["relatedLocations"]
+
+
+def test_gcp_and_azure_blast_radius_correlation_and_scoring(tmp_path: Path) -> None:
+    gcp_log = tmp_path / "gcp-audit.jsonl"
+    gcp_records = [
+        {
+            "insertId": "gcp-1",
+            "logName": "projects/prod-proj/logs/cloudaudit.googleapis.com%2Factivity",
+            "timestamp": "2026-12-18T14:05:00Z",
+            "resource": {
+                "type": "service_account",
+                "labels": {"project_id": "prod-proj", "location": "us-central1"},
+            },
+            "protoPayload": {
+                "serviceName": "iam.googleapis.com",
+                "methodName": "google.iam.admin.v1.CreateServiceAccountKey",
+                "resourceName": "projects/prod-proj/serviceAccounts/ci@prod-proj.iam.gserviceaccount.com",
+                "authenticationInfo": {"principalEmail": "ci@prod-proj.iam.gserviceaccount.com"},
+                "requestMetadata": {"callerIp": "198.51.100.88"},
+            },
+        },
+        {
+            "insertId": "gcp-2",
+            "logName": "projects/prod-proj/logs/cloudaudit.googleapis.com%2Fdata_access",
+            "timestamp": "2026-12-18T14:12:00Z",
+            "resource": {
+                "type": "secretmanager.googleapis.com/Secret",
+                "labels": {"project_id": "prod-proj", "location": "europe-west1"},
+            },
+            "protoPayload": {
+                "serviceName": "secretmanager.googleapis.com",
+                "methodName": "google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion",
+                "resourceName": "projects/prod-proj/secrets/db-prod/versions/latest",
+                "authenticationInfo": {"principalEmail": "ci@prod-proj.iam.gserviceaccount.com"},
+                "requestMetadata": {"callerIp": "198.51.100.88"},
+            },
+        },
+    ]
+    gcp_log.write_text("\n".join(json.dumps(r) for r in gcp_records) + "\n", encoding="utf-8")
+    gcp_events = load_audit_events([str(gcp_log)])
+    assert len(gcp_events) == 2
+
+    gcp_leak = Finding(
+        rule_id="gcp-service-account-key",
+        rule_name="GCP Service Account Key",
+        severity=Severity.CRITICAL,
+        secret="gcp-sa-private-key-placeholder",
+        source=str(gcp_log),
+        line=0,
+        byte_offset=0,
+        cloud_context={
+            "schema": "gcp-cloud-logging",
+            "actor": "GCP Principal (ci@prod-proj.iam.gserviceaccount.com)",
+            "source_ip": "10.0.0.5",
+            "timestamp": "2026-12-18T14:00:00Z",
+        },
+        confidence=Confidence.HIGH,
+        confidence_score=0.95,
+    )
+    gcp_report = analyze_blast_radius(
+        [FindingGroup(representative=gcp_leak)], gcp_events, window_seconds=3600
+    )
+    assert len(gcp_report.assessments) == 1
+    ga = gcp_report.assessments[0]
+    assert len(ga.timeline) == 2
+    assert ga.risk_grade is RiskGrade.CRITICAL
+    assert "prod-proj" in ga.affected_accounts
+    assert "198.51.100.88" in ga.anomalous_ips
+
+    azure_log = tmp_path / "azure-activity.jsonl"
+    azure_records = [
+        {
+            "time": "2026-12-18T16:10:00Z",
+            "category": "Administrative",
+            "operationName": "Microsoft.Authorization/roleAssignments/write",
+            "resourceId": "/subscriptions/sub-1234/resourceGroups/rg-prod",
+            "location": "eastus",
+            "callerIpAddress": "203.0.113.55",
+            "caller": "ops-sp@contoso.com",
+            "resultType": "Success",
+        },
+        {
+            "time": "2026-12-18T16:20:00Z",
+            "category": "Administrative",
+            "operationName": "Microsoft.Storage/storageAccounts/listKeys/action",
+            "resourceId": "/subscriptions/sub-1234/resourceGroups/rg-prod/providers/Microsoft.Storage/storageAccounts/proddata",
+            "location": "westus2",
+            "callerIpAddress": "203.0.113.55",
+            "caller": "ops-sp@contoso.com",
+            "resultType": "Success",
+        },
+    ]
+    azure_log.write_text("\n".join(json.dumps(r) for r in azure_records) + "\n", encoding="utf-8")
+    azure_events = load_audit_events([str(azure_log)])
+    assert len(azure_events) == 2
+
+    azure_leak = Finding(
+        rule_id="azure-client-secret",
+        rule_name="Azure Client Secret",
+        severity=Severity.HIGH,
+        secret="azure-secret-placeholder",
+        source=str(azure_log),
+        line=0,
+        byte_offset=0,
+        cloud_context={
+            "schema": "azure-activity-log",
+            "actor": "Azure Identity (ops-sp@contoso.com)",
+            "source_ip": "10.2.3.4",
+            "timestamp": "2026-12-18T16:00:00Z",
+        },
+        confidence=Confidence.HIGH,
+        confidence_score=0.9,
+    )
+    az_report = analyze_blast_radius(
+        [FindingGroup(representative=azure_leak)], azure_events, window_seconds=3600
+    )
+    assert len(az_report.assessments) == 1
+    aa = az_report.assessments[0]
+    assert len(aa.timeline) == 2
+    assert aa.risk_score >= 65
+    assert "sub-1234" in aa.affected_accounts
+    assert "203.0.113.55" in aa.anomalous_ips

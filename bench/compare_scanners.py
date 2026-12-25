@@ -41,6 +41,7 @@ from logspecter.scanner import ScanOptions  # noqa: E402
 __all__ = [
     "ScannerScore",
     "compute_metrics",
+    "parse_detect_secrets_json",
     "parse_gitleaks_json",
     "parse_trufflehog_jsonl",
     "render_markdown",
@@ -157,6 +158,31 @@ def parse_trufflehog_jsonl(raw: str) -> set[tuple[str, int]]:
         line_no = int(fs_meta.get("line", 0) or 0)
         if file_name and line_no > 0 and not file_name.endswith(".truth.jsonl"):
             out.add((file_name, line_no))
+    return out
+
+
+def parse_detect_secrets_json(raw: str) -> set[tuple[str, int]]:
+    """解析 Yelp ``detect-secrets scan`` JSON 输出为 ``(basename, line)`` 集合。"""
+    if not raw.strip():
+        return set()
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return set()
+    results = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(results, dict):
+        return set()
+    out: set[tuple[str, int]] = set()
+    for rel_path, items in results.items():
+        file_name = Path(str(rel_path)).name
+        if not file_name or file_name.endswith(".truth.jsonl") or not isinstance(items, list):
+            continue
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            line_no = int(item.get("line_number", 0) or 0)
+            if line_no > 0:
+                out.add((file_name, line_no))
     return out
 
 
@@ -359,6 +385,65 @@ def _run_trufflehog(
         )
 
 
+def _run_detect_secrets(
+    corpus_dir: Path,
+    truth_locations: set[tuple[str, int]],
+    total_bytes: int,
+) -> ScannerScore:
+    ver = _detect_binary_version("detect-secrets", ["--version"])
+    if ver is None:
+        return ScannerScore(
+            tool="detect-secrets",
+            version="n/a",
+            status="skipped",
+            note="detect-secrets binary not found in PATH",
+        )
+    with tempfile.TemporaryDirectory(prefix="ls-bench-ds-") as tmp:
+        scan_dir = Path(tmp) / "logs"
+        scan_dir.mkdir()
+        targets: list[str] = []
+        for name in CORPUS_FILES:
+            src = corpus_dir / name
+            if src.is_file():
+                dst = scan_dir / name
+                shutil.copy2(src, dst)
+                targets.append(str(dst))
+
+        t0 = time.perf_counter()
+        proc = subprocess.run(
+            ["detect-secrets", "scan", "--all-files", *targets],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        elapsed = time.perf_counter() - t0
+        if proc.returncode != 0:
+            return ScannerScore(
+                tool="detect-secrets",
+                version=ver,
+                status="error",
+                elapsed_seconds=elapsed,
+                note=(proc.stderr or proc.stdout or f"exit {proc.returncode}")[:200],
+            )
+        detected = parse_detect_secrets_json(proc.stdout or "")
+        tp, fp, fn, prec, rec, f1 = compute_metrics(truth_locations, detected)
+        throughput = (total_bytes / (1024 * 1024)) / elapsed if elapsed > 0 else 0.0
+        return ScannerScore(
+            tool="detect-secrets",
+            version=ver,
+            status="ok",
+            elapsed_seconds=elapsed,
+            throughput_mib_s=throughput,
+            tp=tp,
+            fp=fp,
+            fn=fn,
+            precision=prec,
+            recall=rec,
+            f1=f1,
+        )
+
+
 def run_comparison(
     *,
     seed: int = 2026,
@@ -399,6 +484,7 @@ def run_comparison(
             ),
             _run_gitleaks(target_dir, truth_locations, total_bytes),
             _run_trufflehog(target_dir, truth_locations, total_bytes),
+            _run_detect_secrets(target_dir, truth_locations, total_bytes),
         ]
 
         corpus_digest = hashlib.sha256(

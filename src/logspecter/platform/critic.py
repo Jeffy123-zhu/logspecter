@@ -27,9 +27,14 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from logspecter.platform.db import PlatformDB
+from logspecter.platform.evidence_schema import (
+    AUTHZ_PROOF_VERDICTS,
+    EvidenceStep,
+    normalize_evidence_step,
+)
 
-# 只有这些“差异结论”才算证明越权/暴露；protected/auth_required 属于正常鉴权。
-_PROOF_VERDICTS = {"anonymous_accessible", "identity_differential", "inverted_access"}
+# 兼容导出：只有这些“差异结论”才算证明越权/暴露；protected/auth_required 属于正常鉴权。
+_PROOF_VERDICTS = AUTHZ_PROOF_VERDICTS
 
 
 @dataclass
@@ -139,19 +144,9 @@ def _repro_proof(data: dict[str, Any]) -> bool:
 
 
 def _step_is_strong(step: dict[str, Any], hypothesis_type: str = "other") -> bool:
-    """强证据必须由 ``data`` 里的结构化事实支撑，``action`` 名称本身不算。"""
-    data = _data(step)
-    if not data:
-        return False
-    if hypothesis_type == "authz_boundary":
-        return _permission_proof(data)
-    if hypothesis_type == "oast_callback":
-        return _oast_proof(data)
-    if hypothesis_type == "schema_contract":
-        return bool(data.get("contract_diff") or data.get("unexpected_fields"))
-    if hypothesis_type == "patch_regression":
-        return bool(data.get("regression") or data.get("patch_proof"))
-    return bool(_repro_proof(data) or _permission_proof(data) or _oast_proof(data))
+    """强证据必须由规范化的 :class:`EvidenceStep` 事实支撑，``action`` 名称本身不算。"""
+    normalized = normalize_evidence_step(step)
+    return normalized.satisfies(hypothesis_type)
 
 
 def deterministic_review(hypothesis: dict[str, Any]) -> CriticDecision:
@@ -197,7 +192,7 @@ def deterministic_review(hypothesis: dict[str, Any]) -> CriticDecision:
         record("not_weak_only", True)
 
     if hyp_type == "authz_boundary":
-        authz_steps = [s for s in chain if _permission_proof(_data(s))]
+        authz_steps = [s for s in chain if normalize_evidence_step(s).satisfies("authz_boundary")]
         ok_authz = record(
             "authz_differential",
             bool(authz_steps),
@@ -210,7 +205,7 @@ def deterministic_review(hypothesis: dict[str, Any]) -> CriticDecision:
             )
 
     if hyp_type == "oast_callback":
-        oast_steps = [s for s in chain if _oast_proof(_data(s))]
+        oast_steps = [s for s in chain if normalize_evidence_step(s).satisfies("oast_callback")]
         ok_oast = record(
             "oast_interaction", bool(oast_steps), f"oast_proof_steps={len(oast_steps)}"
         )
@@ -350,15 +345,18 @@ class Critic:
             status=status,
             critic_verdict=decision.verdict,
             critic_reason=decision.reason,
-            evidence={
-                "agent": "CRITIC",
-                "action": "critic_review",
-                "tool": "critic",
-                "summary": decision.reason[:500],
-                "data": {
+            evidence=EvidenceStep(
+                agent="CRITIC",
+                action="critic_review",
+                tool="critic",
+                summary=decision.reason[:500],
+                proof_type="none",
+                verdict=decision.verdict,
+                strong=False,
+                data={
                     "verdict": decision.verdict,
                     "missing": decision.missing,
                     "engine": decision.engine,
                 },
-            },
+            ).to_dict(),
         )

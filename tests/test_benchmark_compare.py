@@ -73,3 +73,13 @@ def test_run_comparison_end_to_end_and_markdown_render(tmp_path: Path) -> None:
     md = render_markdown(rep)
     assert "# LogSpecter Scanner Comparison Benchmark" in md
     assert "`logspecter`" in md
+
+
+def test_parse_detect_secrets_json() -> None:
+    from bench.compare_scanners import parse_detect_secrets_json
+
+    raw = (
+        '{"results": {"logs/cloudtrail.jsonl": [{"line_number": 4}, {"line_number": 12}], '
+        '"logs/cloudtrail.jsonl.truth.jsonl": [{"line_number": 1}]}}'
+    )
+    assert parse_detect_secrets_json(raw) == {("cloudtrail.jsonl", 4), ("cloudtrail.jsonl", 12)}

@@ -89,3 +89,79 @@ def test_mcp_stdio_loop_and_query_path(tmp_path: Path) -> None:
     assert q_body["count"] >= 1
     assert responses[2]["error"]["code"] == -32601
     assert responses[3]["error"]["code"] == -32700
+
+
+def test_mcp_optional_platform_tools_flag() -> None:
+    import json
+
+    from logspecter.mcp_server import MCPServer
+
+    # 默认模式只暴露 5 个核心工具
+    default_srv = MCPServer(enable_platform_tools=False)
+    default_list = default_srv.handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    assert default_list is not None
+    default_names = {t["name"] for t in default_list["result"]["tools"]}
+    assert default_names == {
+        "scan_text",
+        "redact_text",
+        "scan_path",
+        "query_specterql",
+        "blast_radius",
+    }
+
+    # 开启 feature flag 后暴露 review_evidence 和 check_scope_policy
+    plat_srv = MCPServer(enable_platform_tools=True)
+    plat_list = plat_srv.handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert plat_list is not None
+    plat_names = {t["name"] for t in plat_list["result"]["tools"]}
+    assert {"review_evidence", "check_scope_policy"} <= plat_names
+
+    # 调用 review_evidence
+    rev = plat_srv.handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "review_evidence",
+                "arguments": {
+                    "hypothesis": {
+                        "status": "verifying",
+                        "hypothesis_type": "authz_boundary",
+                        "confidence": 80,
+                        "location": "https://api.example.com/admin",
+                        "evidence_chain": [
+                            {
+                                "tool": "auth_matrix",
+                                "data": {"verdict": "anonymous_accessible"},
+                            }
+                        ],
+                    }
+                },
+            },
+        }
+    )
+    assert rev is not None and rev["result"]["isError"] is False
+    rev_payload = json.loads(rev["result"]["content"][0]["text"])
+    assert rev_payload["verdict"] == "approved"
+    assert rev_payload["normalized_evidence_chain"][0]["proof_type"] == "authz_differential"
+
+    # 调用 check_scope_policy
+    pol = plat_srv.handle_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "check_scope_policy",
+                "arguments": {
+                    "url": "https://evil.other.example/api",
+                    "target_paths": ["inscope.example"],
+                },
+            },
+        }
+    )
+    assert pol is not None and pol["result"]["isError"] is False
+    pol_payload = json.loads(pol["result"]["content"][0]["text"])
+    assert pol_payload["allowed"] is False
+    assert "out_of_scope_host" in pol_payload["block_reason"]

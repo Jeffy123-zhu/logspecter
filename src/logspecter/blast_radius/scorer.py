@@ -71,6 +71,41 @@ _K8S_DATA_TOKENS = (
     "configmaps",
 )
 
+_GCP_PRIV_ESC_TOKENS = (
+    "setiampolicy",
+    "createserviceaccountkey",
+    "generateaccesstoken",
+    "signjwt",
+    "impersonate",
+    "iam.roles.create",
+    "iam.roles.update",
+)
+
+_GCP_DATA_TOKENS = (
+    "accesssecretversion",
+    "secretmanager",
+    "storage.objects.get",
+    "storage.objects.list",
+    "cryptokeys.decrypt",
+)
+
+_AZURE_PRIV_ESC_TOKENS = (
+    "roleassignments/write",
+    "roledefinitions/write",
+    "elevateaccess",
+    "addpassword",
+    "addkey",
+    "managedidentities",
+)
+
+_AZURE_DATA_TOKENS = (
+    "keyvault/vaults/secrets/get",
+    "keyvault/vaults/secrets/read",
+    "storageaccounts/listkeys",
+    "storageaccounts/listaccountkeys",
+    "keyvault/vaults/keys/decrypt",
+)
+
 
 def classify_event_signal(event: AuditEvent) -> str:
     """识别单条审计事件属于哪类高危信号：``priv_esc`` / ``data_access`` / ``""``。"""
@@ -91,6 +126,22 @@ def classify_event_signal(event: AuditEvent) -> str:
         if any(tok in combined for tok in _K8S_DATA_TOKENS) and any(
             verb in action_l for verb in ("get", "list", "watch")
         ):
+            return "data_access"
+        return ""
+
+    if event.schema == "gcp-cloud-logging":
+        combined = f"{action_l} {resource_l}"
+        if any(tok in combined for tok in _GCP_PRIV_ESC_TOKENS):
+            return "priv_esc"
+        if any(tok in combined for tok in _GCP_DATA_TOKENS):
+            return "data_access"
+        return ""
+
+    if event.schema == "azure-activity-log":
+        combined = f"{action_l} {resource_l}"
+        if any(tok in combined for tok in _AZURE_PRIV_ESC_TOKENS):
+            return "priv_esc"
+        if any(tok in combined for tok in _AZURE_DATA_TOKENS):
             return "data_access"
         return ""
 

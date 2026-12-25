@@ -49,4 +49,26 @@ extracted_sources/
 pytest_*.txt
 run_*.txt
 flaky_run_*.txt
+tb_run_*.txt
 collect.txt
+
+# 实战侦察 / VDP / Bug Bounty 临时产物与凭据材料（严禁入库或打包）
+*.pem
+*.key
+*_cookies.txt
+_ab.tmp
+_*.txt
+probe_*.py
+=ro
+wa1.txt
+*-vdp/
+*-bb/
+*-recon/
+bb-smoke-*/
+batch-out/
+tg-r2/
+.logspecter-programs*/
+.playwright-tmp/
+.pw-probe-*/
+playwright-artifacts-*/
+pytest-of-*/

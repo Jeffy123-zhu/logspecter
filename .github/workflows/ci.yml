@@ -168,6 +168,34 @@ jobs:
       - name: Bundled rule packs must be inside the wheel
         run: |
           python -m zipfile -l dist/*.whl | grep -q 'logspecter/rules/aws.yaml'
+      - name: Audit sdist & wheel for forbidden scratch or credential files
+        run: |
+          python - <<'PY'
+          import glob, re, sys, tarfile, zipfile
+
+          FORBIDDEN = re.compile(
+              r"(?:^|/)(?:[^/]+\.(?:pem|key|db|sqlite)|.*_cookies\.txt|_[a-z0-9]+\.(?:txt|tmp)"
+              r"|probe_[^/]+\.py|gateway_config\.json|[^/]+-(?:vdp|bb|recon)(?:/|$))",
+              re.IGNORECASE,
+          )
+          bad: list[str] = []
+          for path in glob.glob("dist/*.tar.gz"):
+              with tarfile.open(path, "r:gz") as tf:
+                  for m in tf.getmembers():
+                      if FORBIDDEN.search(m.name):
+                          bad.append(f"{path}: {m.name}")
+          for path in glob.glob("dist/*.whl"):
+              with zipfile.ZipFile(path) as zf:
+                  for name in zf.namelist():
+                      if FORBIDDEN.search(name):
+                          bad.append(f"{path}: {name}")
+          if bad:
+              print("Forbidden artifacts found in distribution archives:", file=sys.stderr)
+              for item in bad:
+                  print("  -", item, file=sys.stderr)
+              sys.exit(1)
+          print("Distribution archive hygiene check passed.")
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist

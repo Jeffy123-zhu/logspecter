@@ -55,7 +55,7 @@ Not *"a suspicious string on line 800"* — the actual identity, the actual API 
 | **Zero-Noise Detection + ReDoS AST Guard** | Occurrence-driven `ScreenTree` prefilter, per-rule Shannon entropy + charset coverage + base64 decode-back + linguistic checks, plus static regex AST ReDoS auditing (`rules validate --strict-redos`). |
 | **Cloud-Native Schema Context** | Rust-backed `orjson` parsing with recursive nested-JSON expansion for **AWS CloudTrail**, **GCP Cloud Logging**, **Kubernetes Audit**, **Azure Activity Log**, **ECS**, and **Logback / Log4j2 MDC**. |
 | **SpecterQL (`logspecter query`)** | Hand-written, zero-dependency Lexer / Parser / AST / Streaming Evaluator with severity-aware comparisons, built-in functions, regex ReDoS guards, and a 660+ input fuzz-tested parser. |
-| **Cross-Log Blast-Radius (`logspecter blast-radius`)** | Correlates leaked credentials against downstream CloudTrail & K8s Audit events (`accessKeyId`, `actor`, `source_ip`) over a time window with deterministic 0–100 risk grading and evidence chains. |
+| **Cross-Log Blast-Radius (`logspecter blast-radius`)** | Correlates leaked credentials against downstream **AWS CloudTrail**, **Kubernetes Audit**, **GCP Cloud Logging**, and **Azure Activity Log** events (`accessKeyId`, `actor`, `source_ip`) over a time window with deterministic 0–100 risk grading and evidence chains. |
 | **Plugin SDK v1 & Enterprise SARIF 2.1.0** | `Protocol`-based `RuleProvider`, `SchemaExtractor`, `Validator`, and `Exporter` plugins (`entry_points` / `--plugin`) + GitHub Code Scanning SARIF (`security-severity`, `partialFingerprints`, `relatedLocations`). |
 
 ---
@@ -68,12 +68,12 @@ Not *"a suspicious string on line 800"* — the actual identity, the actual API 
 
 <br/>
 
-Reproducible head-to-head scorecard on the deterministic seeded corpus (`bench/compare_scanners.py --seed 2026`, 48 planted secrets across 4 log formats + 40 hard negatives + ReDoS trap lines):
+Reproducible 4-way head-to-head harness (`bench/compare_scanners.py --seed 2026`, comparing **LogSpecter**, **Gitleaks**, **TruffleHog**, and **detect-secrets** on 48 planted secrets across 4 log formats + 40 hard negatives + ReDoS trap lines; tools not in `PATH` are auto-marked `skipped`):
 
 | Tool | Version | Time (s) | Peak RSS (MiB) | TP / FP / FN | Precision | Recall | F1 | ReDoS Trap (ms) |
 | :--- | :--- | ---: | ---: | :---: | ---: | ---: | ---: | ---: |
-| **LogSpecter** | `1.1.0` | **0.148** | **32.1** | **48 / 0 / 0** | **1.000** | **1.000** | **1.000** | **45.7** |
-| TruffleHog | `3.100.1` | 1.193 | — | 24 / 0 / 24 | 1.000 | 0.500 | 0.667 | — |
+| **LogSpecter** | `1.2.2` | **0.122** | **32.2** | **48 / 0 / 0** | **1.000** | **1.000** | **1.000** | **37.0** |
+| TruffleHog | `3.100.1` | 1.081 | — | 24 / 0 / 24 | 1.000 | 0.500 | 0.667 | — |
 
 Flat-memory scaling on large synthetic CloudTrail + application logs (`logspecter benchmark --size 1GB -j 8`, 8 cores / CPython 3.13):
 
@@ -139,7 +139,7 @@ Built-in safety caps: `MAX_TOKENS=4096`, `MAX_AST_DEPTH=64`, `MAX_REGEX_LEN=256`
 
 ## Blast-Radius
 
-Correlate leaked credentials against downstream **AWS CloudTrail** and **Kubernetes Audit** logs within a configurable time window (`30m`, `24h`, `7d`) to compute a deterministic **0–100 risk grade** (`critical` / `high` / `medium` / `low`) and chronological attack timeline:
+Correlate leaked credentials against downstream **AWS CloudTrail**, **Kubernetes Audit**, **GCP Cloud Logging**, and **Azure Activity Log** events within a configurable time window (`30m`, `24h`, `7d`) to compute a deterministic **0–100 risk grade** (`critical` / `high` / `medium` / `low`) and chronological attack timeline:
 
 ```bash
 # Generate a Markdown incident response brief
@@ -185,7 +185,9 @@ Run LogSpecter as a zero-dependency, offline **stdio MCP server** (`logspecter m
 }
 ```
 
-Exposed MCP tools: `scan_text`, `redact_text`, `scan_path`, `query_specterql`, `blast_radius`.
+Exposed MCP tools (default, zero platform imports): `scan_text`, `redact_text`, `scan_path`, `query_specterql`, `blast_radius`.
+
+Optional deterministic governance tools (`logspecter mcp --enable-platform-tools` or `LOGSPECTER_MCP_PLATFORM_TOOLS=1`): adds `review_evidence` (typed `EvidenceStep` + Critic red-line validator) and `check_scope_policy` (`EngagementPolicy` host/URL scope gate).
 
 **Agent Skill (`SKILL.md`)**: Ready-to-use cross-agent skill included at [`skills/logspecter/SKILL.md`](skills/logspecter/SKILL.md) for Claude Code, Antigravity, Codex, and Cursor. MCP registry manifests (`glama.json` and `smithery.yaml`) are bundled in the repo root.
 
@@ -311,17 +313,23 @@ Full rule reference: [`docs/rules.md`](docs/rules.md).
 
 </details>
 
-<details>
-<summary><b>Optional: LogSpecter Platform (Bilingual Web Security Console)</b></summary>
+## Optional: LogSpecter Platform (Multi-Agent Audit Workbench)
 
-Install optional platform extras to launch the Starlette + SSE security operations console:
+The default `pip install logspecter` installs only the **deterministic, zero-network core engine** (`typer`, `rich`, `PyYAML`, `orjson`).
+
+When you also want an interactive Web security console and multi-agent audit workbench on top of the core scanner, install the optional `platform` extra:
 
 ```bash
-pip install -e ".[platform]"
+pip install "logspecter[platform]"
 logspecter serve --host 127.0.0.1 --port 8000
 ```
 
-</details>
+What the optional Platform layer adds:
+
+- **Passive Core -> Platform Bridge (`core_bridge.py`)**: ingests `scan` and `blast-radius` results into the SQLite blackboard (`weak_signals` / `hypotheses`) with mandatory `EngagementPolicy` scope gating and zero plaintext secret persistence.
+- **Dual-Graph & Multi-Agent Orchestration**: isolated workers (`ReconWorker`, `CodeAuditWorker`, `BoundaryWorker`, `VerifyWorker`) communicating through a shared SQLite blackboard.
+- **Typed `EvidenceStep` Contract & Independent Critic**: deterministic red-line rules plus optional adversarial LLM review prevent unverified weak signals (e.g. bare HTTP 200) from being promoted to `confirmed`.
+- **Policy & Approval Vault**: host/path scope guardrails (`policy.py`) and explicit human approval gates (`vault.py`) before any active write/replay action.
 
 ---
 

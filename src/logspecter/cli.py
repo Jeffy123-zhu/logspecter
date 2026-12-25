@@ -1255,10 +1255,16 @@ def blast_radius_cmd(
 @app.command(
     "mcp", help="启动零依赖 stdio MCP Server（供 Claude Code / Cursor / Antigravity 调用）。"
 )
-def mcp_cmd() -> None:
+def mcp_cmd(
+    enable_platform_tools: bool = typer.Option(
+        False,
+        "--enable-platform-tools",
+        help="显式启用可选的 Critic 证据复核与 EngagementPolicy Scope 校验工具。",
+    ),
+) -> None:
     from logspecter.mcp_server import serve_stdio
 
-    serve_stdio()
+    serve_stdio(enable_platform_tools=enable_platform_tools or None)
 
 
 # --------------------------------------------------------------------------------------

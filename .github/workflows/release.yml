@@ -21,6 +21,31 @@ jobs:
           python -m pip install --upgrade pip build twine
           python -m build
           twine check dist/*
+      - name: Audit sdist & wheel hygiene before attestation
+        run: |
+          python - <<'PY'
+          import glob, re, sys, tarfile, zipfile
+
+          FORBIDDEN = re.compile(
+              r"(?:^|/)(?:[^/]+\.(?:pem|key|db|sqlite)|.*_cookies\.txt|_[a-z0-9]+\.(?:txt|tmp)"
+              r"|probe_[^/]+\.py|gateway_config\.json|[^/]+-(?:vdp|bb|recon)(?:/|$))",
+              re.IGNORECASE,
+          )
+          bad = []
+          for path in glob.glob("dist/*.tar.gz"):
+              with tarfile.open(path, "r:gz") as tf:
+                  for m in tf.getmembers():
+                      if FORBIDDEN.search(m.name):
+                          bad.append(f"{path}: {m.name}")
+          for path in glob.glob("dist/*.whl"):
+              with zipfile.ZipFile(path) as zf:
+                  for name in zf.namelist():
+                      if FORBIDDEN.search(name):
+                          bad.append(f"{path}: {name}")
+          if bad:
+              print("Forbidden artifacts in release archive:", bad, file=sys.stderr)
+              sys.exit(1)
+          PY
       - name: Attest build provenance (SLSA)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
