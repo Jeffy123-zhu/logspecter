@@ -226,7 +226,7 @@ jobs:
 ```yaml
 repos:
   - repo: https://github.com/Jeffy123-zhu/logspecter
-    rev: v1.2.3
+    rev: v1.2.4
     hooks:
       - id: logspecter
 ```

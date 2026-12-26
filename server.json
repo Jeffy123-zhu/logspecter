@@ -7,12 +7,12 @@
     "url": "https://github.com/Jeffy123-zhu/logspecter",
     "source": "github"
   },
-  "version": "1.2.3",
+  "version": "1.2.4",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "logspecter",
-      "version": "1.2.3",
+      "version": "1.2.4",
       "runtimeHint": "uvx",
       "runtimeArguments": [
         {

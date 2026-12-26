@@ -10,7 +10,7 @@ authors:
 repository-code: "https://github.com/Jeffy123-zhu/logspecter"
 url: "https://pypi.org/project/logspecter/"
 license: Apache-2.0
-version: "1.2.3"
+version: "1.2.4"
 date-released: "2026-12-25"
 keywords:
   - secret-scanning
