@@ -316,23 +316,30 @@ Full rule reference: [`docs/rules.md`](docs/rules.md).
 
 </details>
 
-## Optional: LogSpecter Platform (Multi-Agent Audit Workbench)
+## Optional: LogSpecter Platform (Multi-Agent Audit Workbench & Desktop App)
 
 The default `pip install logspecter` installs only the **deterministic, zero-network core engine** (`typer`, `rich`, `PyYAML`, `orjson`).
 
-When you also want an interactive Web security console and multi-agent audit workbench on top of the core scanner, install the optional `platform` extra:
+When you also want an interactive security operations workbench, native desktop app, and multi-agent audit orchestration on top of the core scanner, install the optional `platform` extra:
 
 ```bash
 pip install "logspecter[platform]"
-logspecter serve --host 127.0.0.1 --port 8000
+logspecter serve --host 127.0.0.1 --port 8003
+# Or launch the native desktop shell (pywebview / Edge WebView2)
+python -m logspecter.desktop
 ```
 
 What the optional Platform layer adds:
 
-- **Passive Core -> Platform Bridge (`core_bridge.py`)**: ingests `scan` and `blast-radius` results into the SQLite blackboard (`weak_signals` / `hypotheses`) with mandatory `EngagementPolicy` scope gating and zero plaintext secret persistence.
-- **Dual-Graph & Multi-Agent Orchestration**: isolated workers (`ReconWorker`, `CodeAuditWorker`, `BoundaryWorker`, `VerifyWorker`) communicating through a shared SQLite blackboard.
-- **Typed `EvidenceStep` Contract & Independent Critic**: deterministic red-line rules plus optional adversarial LLM review prevent unverified weak signals (e.g. bare HTTP 200) from being promoted to `confirmed`.
-- **Policy & Approval Vault**: host/path scope guardrails (`policy.py`) and explicit human approval gates (`vault.py`) before any active write/replay action.
+- **59 Built-In Audit & Verification Plugins (`tools_ext/`)**:
+  - **Authorized Web & API Verification**: OpenAPI/Swagger 2.0 `schema_parse` (explicit `security: []` anonymous vs. global inherited auth separation), `nuclei_targeted` (40+ tech fingerprint auto-tag mapping + WAF/429 adaptive rate backoff), `passive_asset_intel` (FOFA / Shodan / Quake env-key integration), `injection_diff_probe`, `dom_xss_taint_probe`, `race_condition_probe`, `ws_probe`, `cloud_bucket_enum`, `subdomain_takeover_check`, and `mobile_static_audit`.
+  - **Bidirectional Dual-Account BOLA/IDOR (`dual_account_bola` + `dual_account_vault`)**: isolated Account A / B credential vault, Burp Suite proxy & XML/HAR 1.2 import, volatile-stripped JSON semantic diff, and exclusive owner-canary leak detection.
+  - **Controlled Interactive Browser (`browser_interact`)**: isolated Playwright Chromium sandbox (`goto`, `click`, `fill`, `press`, `scroll`, `wait`, `extract`) with same-root-domain scope guard, automatic XHR/Fetch endpoint persistence, optional Burp proxy chaining, and automatic stop on CAPTCHA / anti-bot challenges (`captcha_human_required`).
+  - **Greybox & Regression Tooling**: Python AST cross-file route/middleware analyzer (`greybox_route_anchor`), protocol-driven workflow graph (`business_logic_graph`), cross-run regression diff (`finding_regression_diff`), SARIF 2.1.0 / HAR importer (`sarif_har_importer`), and anonymized cross-engagement `playbook_memory`.
+- **3-Tier Auto-Pilot & Dual-Graph Orchestration (`autopilot.py`, `orchestra.py`)**: prefix-stable prompt caching, isolated multi-worker blackboard (`ReconWorker`, `CodeAuditWorker`, `BoundaryWorker`, `VerifyWorker`), supervised Executor -> Director -> Fallback Director relay, and hard token-budget / stall brakes.
+- **Typed `EvidenceStep` Contract & Independent Critic**: deterministic red-line rules plus optional adversarial LLM review prevent unverified weak signals from being promoted to `confirmed`.
+- **Policy, Approval Vault & Isolated Programs**: per-program SQLite database isolation (`programs.py`), host/path scope guardrails (`policy.py`), and explicit human approval gates (`vault.py`) before any active write/replay action.
+- **Apple Pro Dual-Theme UI (`static/index.html`)**: frosted-glass workbench with **Luminous Aurora Mist** (light) and **Twilight Velvet Glow** (dark) optical backdrops, one-click action pills, plain-language hypothesis copilot cards, and live cache/route telemetry.
 
 ---
 

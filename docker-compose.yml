@@ -1,0 +1,17 @@
+services:
+  logspecter-platform:
+    build: .
+    container_name: logspecter-platform
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+      - LOGSPECTER_DB_PATH=/data/platform.db
+    volumes:
+      - logspecter_data:/data
+    restart: unless-stopped
+
+volumes:
+  logspecter_data:

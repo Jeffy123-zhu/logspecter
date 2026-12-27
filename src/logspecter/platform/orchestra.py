@@ -27,8 +27,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
+import os
 import re
 import time
 from datetime import datetime, timezone
@@ -427,6 +429,8 @@ class WebAuditSupervisor:
         critic: Critic | None = None,
         max_verify_hypotheses: int = _MAX_VERIFY_HYPOTHESES,
         max_worker_steps: int = _DEFAULT_MAX_STEPS,
+        prescreen: bool = False,
+        prescreen_top_n: int = 8,
     ) -> None:
         self.db = db
         self.tool_runner = tool_runner
@@ -435,6 +439,10 @@ class WebAuditSupervisor:
         self.critic = critic
         self.max_verify_hypotheses = max(1, min(20, int(max_verify_hypotheses)))
         self.max_worker_steps = max(1, min(12, int(max_worker_steps)))
+        # Deterministic no-LLM prefilter. Disabled for direct/library construction;
+        # the server enables it for live spawn_multi_agent_audit runs.
+        self.prescreen = bool(prescreen)
+        self.prescreen_top_n = max(1, min(30, int(prescreen_top_n)))
 
     # ------------------------------------------------------------------ utils
     def _build_llm(self) -> LLMClient:
@@ -530,6 +538,128 @@ class WebAuditSupervisor:
             "phases": phases,
         }
 
+    async def _prescreen(self, engagement_id: str, targets: list[str]) -> dict[str, Any]:
+        """Phase 0: deterministic, no-LLM batch prefilter.
+
+        Runs cloud bucket enumeration, dangling-CNAME takeover checks, finding retests and
+        explicitly tagged Nuclei checks concurrently, persists signals in the local DB, then
+        returns ONLY the top-N high-value hits for downstream LLM workers. Raw low-value
+        results never enter any LLM prompt.
+        """
+        from logspecter.platform.tools_ext._config import get_section, load_toolchain_config
+        from logspecter.platform.tools_ext._probe_common import host_of, root_domain
+
+        started = time.perf_counter()
+        cfg = load_toolchain_config()
+        sec = get_section(cfg, "prescreen")
+        if sec.get("enabled", True) is False:
+            return {"enabled": False, "reason": "prescreen.enabled=false", "top_hits": [], "hits_total": 0}
+        max_roots = max(1, min(10, int(sec.get("max_cloud_roots", 2) or 2)))
+        max_hosts = max(1, min(100, int(sec.get("max_hosts", 30) or 30)))
+        max_nuclei_targets = max(0, min(10, int(sec.get("max_nuclei_targets", 3) or 0)))
+        tags = str(os.environ.get("LOGSPECTER_PRESCREEN_NUCLEI_TAGS", "") or sec.get("nuclei_tags") or "").strip()
+        cloud_budget = max(4, min(80, int(sec.get("cloud_max_candidates", 24) or 24)))
+
+        roots: list[str] = []
+        hosts: list[str] = []
+        scanned_targets: list[str] = []
+        for raw in targets:
+            text = str(raw or "").strip()
+            if not text or text.startswith(("/", ".")) or "\\" in text:
+                continue
+            host = host_of(text)
+            if not host or "." not in host:
+                continue
+            scanned_targets.append(text)
+            rd = root_domain(host)
+            if rd and rd not in roots:
+                roots.append(rd)
+            if host not in hosts:
+                hosts.append(host)
+        # Reuse already enumerated hosts so re-runs also prefilter newly discovered edge assets.
+        with contextlib.suppress(Exception):
+            inv = self.db.list_inventory_assets(engagement_id=engagement_id, limit=200)
+            inv_rows = inv if isinstance(inv, list) else (inv.get("items", []) if isinstance(inv, dict) else [])
+            for row in inv_rows:
+                if not isinstance(row, dict):
+                    continue
+                val = str(row.get("value") or row.get("host") or row.get("url") or "").strip()
+                h = host_of(val)
+                if h and "." in h and h not in hosts:
+                    hosts.append(h)
+
+        jobs: list[tuple[str, str, Any]] = []
+
+        async def run_tool(tool: str, args: dict[str, Any], timeout: float) -> dict[str, Any]:
+            try:
+                return await self.tool_runner.execute(
+                    tool, args, engagement_id=engagement_id, source="prescreen", timeout_seconds=timeout
+                )
+            except Exception as exc:
+                return {"status": "error", "tool": tool, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+        for rd in roots[:max_roots]:
+            jobs.append(("cloud_bucket_enum", rd, run_tool("cloud_bucket_enum", {"domain": rd, "max_candidates": cloud_budget, "concurrency": 4, "timeout": 5.0}, 45.0)))
+        if hosts:
+            jobs.append(("subdomain_takeover_check", f"{len(hosts[:max_hosts])} hosts", run_tool("subdomain_takeover_check", {"hosts": hosts[:max_hosts], "timeout": 6.0}, 60.0)))
+        with contextlib.suppress(Exception):
+            if self.db.list_findings(engagement_id):
+                jobs.append(("retest_findings", "existing findings", run_tool("retest_findings", {"task_id": engagement_id, "max_findings": max(1, min(20, int(sec.get("retest_max_findings", 10) or 10)))}, 50.0)))
+        if tags and max_nuclei_targets > 0:
+            for target in scanned_targets[:max_nuclei_targets]:
+                jobs.append(("nuclei_targeted", target, run_tool("nuclei_targeted", {"target": target, "tags": tags, "timeout": 45}, 60.0)))
+
+        if not jobs:
+            return {"enabled": True, "executed": [], "top_hits": [], "hits_total": 0, "errors": [], "skipped": ["no eligible targets"]}
+        settled = await asyncio.gather(*(job for _, _, job in jobs), return_exceptions=True)
+        hits: list[dict[str, Any]] = []
+        errors: list[dict[str, str]] = []
+        executed: list[str] = []
+        sev_score = {"critical": 100, "high": 92, "medium": 78, "low": 60, "info": 20}
+        for (tool, target, _), res in zip(jobs, settled, strict=False):
+            if isinstance(res, Exception):
+                errors.append({"tool": tool, "target": target, "error": f"{type(res).__name__}: {res}"})
+                continue
+            if not isinstance(res, dict) or str(res.get("status")) not in {"success"}:
+                errors.append({"tool": tool, "target": target, "error": str((res or {}).get("error") or (res or {}).get("status") or "failed")[:200]})
+                continue
+            executed.append(tool)
+            if tool == "cloud_bucket_enum":
+                for row in res.get("public_buckets") or []:
+                    hits.append({"score": 82, "severity": "high", "tool": tool, "target": target, "kind": "cloud_public_bucket", "location": row.get("url", ""), "summary": f"Public {row.get('provider')} bucket {row.get('bucket')}" + (f"/{row.get('container')}" if row.get("container") else ""), "evidence": {"sample_keys": row.get("sample_keys", [])[:3], "http_status": row.get("http_status", 0)}})
+            elif tool == "subdomain_takeover_check":
+                for row in res.get("vulnerable") or []:
+                    hits.append({"score": 100, "severity": "high", "tool": tool, "target": target, "kind": "subdomain_takeover", "location": f"https://{row.get('host')}/", "summary": f"{row.get('host')} -> {row.get('cname')} ({row.get('provider')} unclaimed)", "evidence": {"matched_fingerprint": row.get("matched_fingerprint", "")}})
+            elif tool == "retest_findings":
+                for row in res.get("results") or []:
+                    if row.get("status") in {"STILL_VULNERABLE", "REGRESSED", "REPRODUCED"}:
+                        hits.append({"score": 90, "severity": "high", "tool": tool, "target": target, "kind": f"retest_{str(row.get('status')).lower()}", "location": row.get("url", ""), "summary": f"{row.get('status')}: {row.get('title', '')}", "evidence": {"finding_id": row.get("finding_id", ""), "previous_verdict": row.get("previous_verdict", "")}})
+            elif tool == "nuclei_targeted":
+                for cand in (res.get("candidates") or [])[:30]:
+                    if not isinstance(cand, dict):
+                        continue
+                    sev = str(cand.get("severity") or "info").lower()
+                    loc = str(cand.get("matched_at") or cand.get("host") or cand.get("location") or target)
+                    title = str(cand.get("name") or cand.get("template_id") or cand.get("template") or "nuclei candidate")
+                    ev = {"template_id": cand.get("template_id") or cand.get("template"), "severity": sev, "tags": cand.get("tags", [])[:8] if isinstance(cand.get("tags"), list) else cand.get("tags", "")}
+                    hits.append({"score": sev_score.get(sev, 50), "severity": sev, "tool": tool, "target": target, "kind": "nuclei_candidate", "location": loc, "summary": title[:200], "evidence": ev})
+                    with contextlib.suppress(Exception):
+                        self.db.upsert_weak_signal(engagement_id=engagement_id, signal_type="nuclei_candidate", category="weak_signal", source_tool="prescreen", location=loc[:500], summary=f"[{sev}] {title}"[:1000], evidence=ev)
+        hits.sort(key=lambda h: (-int(h.get("score") or 0), str(h.get("location") or "")))
+        top_n = max(1, min(30, int(sec.get("top_n", self.prescreen_top_n) or self.prescreen_top_n)))
+        top = hits[: min(self.prescreen_top_n, top_n)]
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        out = {"enabled": True, "executed": executed, "jobs": len(jobs), "hits_total": len(hits), "top_hits": top, "errors": errors, "elapsed_ms": elapsed_ms, "nuclei_tags": tags}
+        with contextlib.suppress(Exception):
+            await self._emit(
+                engagement_id,
+                "prescreen_done",
+                "PRESCREEN",
+                f"无 LLM 预筛完成：{len(jobs)} 个确定性任务，命中 {len(hits)} 条，送 LLM Top {len(top)}",
+                {"executed": executed, "hits_total": len(hits), "top_hit_kinds": [h.get("kind") for h in top], "errors": len(errors), "elapsed_ms": elapsed_ms},
+            )
+        return out
+
     # ------------------------------------------------------------------- main
     async def run(self, engagement_id: str) -> dict[str, Any]:
         eng = self.db.get_engagement(engagement_id)
@@ -550,6 +680,10 @@ class WebAuditSupervisor:
             f"多 Agent 审计启动：{len(urls)} 个 URL / {len(local_paths)} 个本地目标",
             {"plan": plan, "llm_enabled": bool(getattr(llm, "enabled", False))},
         )
+
+        prescreen_result: dict[str, Any] = {"enabled": False, "top_hits": []}
+        if self.prescreen:
+            prescreen_result = await self._prescreen(engagement_id, targets)
 
         worker_results: dict[str, Any] = {}
         try:
@@ -606,8 +740,33 @@ class WebAuditSupervisor:
                     )
 
             # Phase 3: Boundary Worker -> hypotheses
+            eng_now = self.db.get_engagement(engagement_id) or {}
+            if str(eng_now.get("status") or "").lower() in {"completed", "failed", "cancelled"}:
+                await self._emit(
+                    engagement_id,
+                    "supervisor_stopped",
+                    "SUPERVISOR",
+                    f"父任务状态已变为 {eng_now.get('status')}，终止后续 Boundary/Verify Worker 以防后台继续消耗 Token",
+                    {"status": eng_now.get("status")},
+                )
+                return {
+                    "status": str(eng_now.get("status") or "completed"),
+                    "engagement_id": engagement_id,
+                    "stopped_early": True,
+                    "worker_results": worker_results,
+                }
+            prescreen_note = ""
+            if prescreen_result.get("enabled"):
+                prescreen_note = (
+                    "Deterministic no-LLM prescreen (Top "
+                    + str(len(prescreen_result.get("top_hits") or []))
+                    + " high-value hits only; raw low-value results stay local):\n"
+                    + json.dumps(prescreen_result.get("top_hits") or [], ensure_ascii=False)[:6000]
+                    + "\n\n"
+                )
             boundary_task = (
-                "Recon summary:\n"
+                prescreen_note
+                + "Recon summary:\n"
                 + json.dumps(
                     {k: v.get("summary") for k, v in worker_results.items()},
                     ensure_ascii=False,
@@ -632,6 +791,21 @@ class WebAuditSupervisor:
                 hypotheses = self._seed_hypotheses_from_signals(engagement_id)
 
             # Phase 4: Verify Worker（并发 2，互不干扰的假设）
+            eng_now2 = self.db.get_engagement(engagement_id) or {}
+            if str(eng_now2.get("status") or "").lower() in {"completed", "failed", "cancelled"}:
+                await self._emit(
+                    engagement_id,
+                    "supervisor_stopped",
+                    "SUPERVISOR",
+                    f"父任务状态已变为 {eng_now2.get('status')}，跳过 Verify Worker 防止后台继续烧 Token",
+                    {"status": eng_now2.get("status")},
+                )
+                return {
+                    "status": str(eng_now2.get("status") or "completed"),
+                    "engagement_id": engagement_id,
+                    "stopped_early": True,
+                    "worker_results": worker_results,
+                }
             verify_sem = asyncio.Semaphore(2)
 
             async def _verify_one(hyp: dict[str, Any]) -> dict[str, Any] | None:
@@ -742,6 +916,7 @@ class WebAuditSupervisor:
                 "reworked": reworked,
                 "handoff_path": str(package_path) if package_path else "",
                 "summary": summary,
+                "prescreen": prescreen_result,
             }
         except asyncio.CancelledError:
             self.db.update_engagement(engagement_id, status="failed", error="cancelled")

@@ -12,12 +12,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 import shutil
+import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, ClassVar
+from urllib.parse import urlparse
 
 from logspecter.platform.tools import BaseCLITool, ToolContext
 from logspecter.platform.tools_ext._config import (
@@ -30,6 +34,69 @@ _SAFE_TARGET_RE = re.compile(r"^https?://[^\s'\"`]+$|^[A-Za-z0-9._:/-]+$")
 _SAFE_TAGS_RE = re.compile(r"^[A-Za-z0-9_,.-]+$")
 _SAFE_TEMPLATES_RE = re.compile(r"^[A-Za-z0-9_/,.-]+$")
 _ALLOWED_SEVERITIES = ("low", "medium", "high", "critical")
+
+#: 指纹关键词 -> Nuclei 官方模板 tags 精准映射（避免全量乱扫，把本地 14k+ 模板精准对准真实技术栈）
+_TECH_TO_NUCLEI_TAGS: dict[str, tuple[str, ...]] = {
+    "wordpress": ("wordpress", "wp-plugin"),
+    "wp-content": ("wordpress", "wp-plugin"),
+    "symfony": ("symfony", "php"),
+    "laravel": ("laravel", "php"),
+    "drupal": ("drupal",),
+    "joomla": ("joomla",),
+    "magento": ("magento",),
+    "spring": ("springboot", "spring"),
+    "tomcat": ("tomcat",),
+    "weblogic": ("weblogic",),
+    "jboss": ("jboss",),
+    "nginx": ("nginx",),
+    "apache": ("apache",),
+    "iis": ("iis",),
+    "grafana": ("grafana",),
+    "jenkins": ("jenkins",),
+    "gitlab": ("gitlab",),
+    "jira": ("jira", "atlassian"),
+    "confluence": ("confluence", "atlassian"),
+    "bitbucket": ("bitbucket", "atlassian"),
+    "next.js": ("nextjs",),
+    "nextjs": ("nextjs",),
+    "nuxt": ("nuxt",),
+    "keycloak": ("keycloak",),
+    "django": ("django",),
+    "flask": ("flask",),
+    "fastapi": ("fastapi",),
+    "rails": ("rails",),
+    "strapi": ("strapi",),
+    "swagger": ("swagger",),
+    "openapi": ("swagger",),
+    "graphql": ("graphql",),
+    "kibana": ("kibana",),
+    "elasticsearch": ("elasticsearch",),
+    "fortinet": ("fortinet", "fortios"),
+    "fortios": ("fortinet", "fortios"),
+    "citrix": ("citrix",),
+    "ivanti": ("ivanti",),
+    "paloalto": ("panos",),
+    "big-ip": ("bigip",),
+    "bigip": ("bigip",),
+    "exchange": ("exchange",),
+    "sharepoint": ("sharepoint",),
+    "php": ("php",),
+    "express": ("express", "nodejs"),
+    "envoy": ("envoy",),
+}
+
+_WAF_HINTS = (
+    "modsecurity",
+    "modsec",
+    "cloudflare",
+    "akamai",
+    "imperva",
+    "incapsula",
+    "datadome",
+    "aws-waf",
+    "f5",
+    "waf",
+)
 
 
 def _find_nuclei_binary() -> str | None:
@@ -117,6 +184,26 @@ class NucleiTargetedTool(BaseCLITool):
                 "default": "low,medium,high,critical",
                 "description": "Allowed candidate severities excluding info (low,medium,high,critical)",
             },
+            "auto_tags_from_inventory": {
+                "type": "boolean",
+                "default": True,
+                "description": "Automatically map detected tech-stack fingerprints in DB inventory to Nuclei tags",
+            },
+            "waf_safe_mode": {
+                "type": "boolean",
+                "default": False,
+                "description": "Ultra-low rate limit (-rl 3 -c 2 -mhe 12) for WAF/429-protected hosts (auto-enabled when WAF is detected)",
+            },
+            "recent_cves_only": {
+                "type": "boolean",
+                "default": False,
+                "description": "Focus on recent high/critical CVEs (last 3 years) to hunt fresh N-days fast",
+            },
+            "update_templates": {
+                "type": "boolean",
+                "default": False,
+                "description": "Run `nuclei -ut -silent` before scanning to sync the latest official CVE templates",
+            },
             "timeout": {
                 "type": "integer",
                 "default": 120,
@@ -164,6 +251,82 @@ class NucleiTargetedTool(BaseCLITool):
             return None, f"custom_templates_dir 不存在或不是目录: {raw}"
         return path, None
 
+    @staticmethod
+    def _infer_tags_and_waf_from_inventory(
+        target: str, ctx: ToolContext
+    ) -> tuple[list[str], bool]:
+        """从当前任务资产库提取目标指纹，自动映射精准 Nuclei tags 并识别 WAF 存在。"""
+        if ctx.db is None or not ctx.engagement_id:
+            return [], False
+        host = (urlparse(target).hostname or target.split("/")[0].split(":")[0]).strip().lower()
+        try:
+            assets = ctx.db.list_inventory_assets(engagement_id=ctx.engagement_id, limit=200)
+        except Exception:
+            return [], False
+
+        blob_parts: list[str] = []
+        for a in assets:
+            val = str(a.get("value") or "").lower()
+            url = str(a.get("url") or "").lower()
+            if host and host not in val and host not in url and val not in host:
+                continue
+            tech = a.get("tech") or []
+            if isinstance(tech, list):
+                blob_parts.extend(str(t).lower() for t in tech)
+            elif tech:
+                blob_parts.append(str(tech).lower())
+            if a.get("title"):
+                blob_parts.append(str(a["title"]).lower())
+            meta = a.get("metadata")
+            if isinstance(meta, dict):
+                blob_parts.append(json.dumps(meta, ensure_ascii=False).lower())
+
+        joined = " ".join(blob_parts)
+        if not joined.strip():
+            return [], False
+
+        mapped: list[str] = []
+        seen: set[str] = set()
+        for kw, tag_tuple in _TECH_TO_NUCLEI_TAGS.items():
+            if kw in joined:
+                for t in tag_tuple:
+                    if t not in seen:
+                        seen.add(t)
+                        mapped.append(t)
+        waf_detected = any(w in joined for w in _WAF_HINTS)
+        return mapped[:12], waf_detected
+
+    def _resolve_effective_tags_and_waf(
+        self, args: dict[str, Any], ctx: ToolContext
+    ) -> tuple[str, list[str], bool]:
+        raw_tags = str(args.get("tags") or "").strip()
+        target = str(args.get("target") or "").strip()
+        auto_tags = bool(args.get("auto_tags_from_inventory", True))
+        recent_cves = bool(args.get("recent_cves_only", False))
+
+        inferred: list[str] = []
+        waf_detected = False
+        if auto_tags:
+            inferred, waf_detected = self._infer_tags_and_waf_from_inventory(target, ctx)
+
+        tag_list: list[str] = []
+        for part in raw_tags.split(","):
+            p = part.strip().lower()
+            if p and p not in tag_list:
+                tag_list.append(p)
+        for t in inferred:
+            if t not in tag_list:
+                tag_list.append(t)
+        if recent_cves:
+            yr = datetime.now(timezone.utc).year
+            for y in (yr, yr - 1, yr - 2):
+                ct = f"cve{y}"
+                if ct not in tag_list:
+                    tag_list.append(ct)
+
+        waf_safe = bool(args.get("waf_safe_mode", False)) or waf_detected
+        return ",".join(tag_list), inferred, waf_safe
+
     def validate_args(self, args: dict[str, Any], ctx: ToolContext) -> str | None:
         target = str(args.get("target") or "").strip()
         if not target:
@@ -171,19 +334,21 @@ class NucleiTargetedTool(BaseCLITool):
         if target.startswith("-") or not _SAFE_TARGET_RE.match(target):
             return f"非法 target 参数: {target}"
 
-        tags = str(args.get("tags") or "").strip()
+        raw_tags = str(args.get("tags") or "").strip()
+        if raw_tags and (raw_tags.startswith("-") or not _SAFE_TAGS_RE.match(raw_tags)):
+            return f"非法 tags 参数: {raw_tags}"
+
+        effective_tags, _, _ = self._resolve_effective_tags_and_waf(args, ctx)
         templates = str(args.get("templates") or "").strip()
         custom_dir, dir_err = self.resolve_custom_templates_dir(args, ctx)
         if dir_err:
             return dir_err
-        if not tags and not templates and custom_dir is None:
+        if not effective_tags and not templates and custom_dir is None:
             return (
                 "必须显式传入 tags / templates / custom_templates_dir 过滤条件，"
-                "禁止无过滤全量运行 nuclei"
+                "或先让资产库识别出技术栈指纹，禁止无过滤全量运行 nuclei"
             )
 
-        if tags and (tags.startswith("-") or not _SAFE_TAGS_RE.match(tags)):
-            return f"非法 tags 参数: {tags}"
         if templates and (
             templates.startswith("-")
             or ".." in templates
@@ -208,21 +373,33 @@ class NucleiTargetedTool(BaseCLITool):
 
     def build_command(self, args: dict[str, Any], ctx: ToolContext) -> list[str]:
         target = str(args.get("target") or "").strip()
-        tags = str(args.get("tags") or "").strip()
+        effective_tags, _, waf_safe = self._resolve_effective_tags_and_waf(args, ctx)
         templates = str(args.get("templates") or "").strip()
         custom_dir, _ = self.resolve_custom_templates_dir(args, ctx)
-        cleaned_sev, _ = self._clean_severity(
-            str(args.get("severity") or "low,medium,high,critical")
-        )
+        raw_sev = str(args.get("severity") or "")
+        if not raw_sev and bool(args.get("recent_cves_only", False)):
+            raw_sev = "high,critical"
+        cleaned_sev, _ = self._clean_severity(raw_sev or "low,medium,high,critical")
 
-        # 强制锁定低频限速与排除 info 级别
+        if bool(args.get("update_templates", False)):
+            with contextlib.suppress(Exception):
+                subprocess.run(
+                    self.resolve_binary_cmd(["-ut", "-silent"]),
+                    capture_output=True,
+                    timeout=25,
+                    check=False,
+                )
+
+        # 强制锁定低频限速与排除 info 级别；命中 WAF / waf_safe_mode 时进一步降速并开启 -mhe 12 熔断
+        rl = "3" if waf_safe else "10"
+        conc = "2" if waf_safe else "5"
         cmd_args = [
             "-u",
             target,
             "-rl",
-            "10",
+            rl,
             "-c",
-            "5",
+            conc,
             "-timeout",
             "10",
             "-es",
@@ -231,8 +408,10 @@ class NucleiTargetedTool(BaseCLITool):
             "-silent",
             "-nc",
         ]
-        if tags:
-            cmd_args.extend(["-tags", tags])
+        if waf_safe:
+            cmd_args.extend(["-mhe", "12"])
+        if effective_tags:
+            cmd_args.extend(["-tags", effective_tags])
         if templates:
             cmd_args.extend(["-t", templates])
         if custom_dir is not None:

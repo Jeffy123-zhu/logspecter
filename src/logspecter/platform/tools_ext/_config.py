@@ -109,6 +109,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "resolver_tool": "auto",
         "max_permutations": 2000,
     },
+    "prescreen": {
+        "enabled": True,
+        "max_cloud_roots": 2,
+        "cloud_max_candidates": 24,
+        "max_hosts": 30,
+        "nuclei_tags": "exposures,misconfig",
+        "max_nuclei_targets": 3,
+        "retest_max_findings": 10,
+        "top_n": 8,
+    },
 }
 
 # çŽ¯å¢ƒå˜é‡ -> (section, key, cast)

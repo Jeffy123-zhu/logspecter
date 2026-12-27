@@ -380,6 +380,15 @@ _SCOPE_TOOL_ARGS: dict[str, tuple[str, ...]] = {
     "auth_matrix": ("url", "base_url", "endpoints"),
     "nuclei_targeted": ("target",),
     "nmap_scan": ("target",),
+    "cloud_bucket_enum": ("domain",),
+    "passive_asset_intel": ("domain", "ip"),
+    "dual_account_bola": ("start_url",),
+    "browser_interact": ("url",),
+    "subdomain_takeover_check": ("hosts", "host"),
+    "race_condition_probe": ("url",),
+    "ws_probe": ("url",),
+    "injection_diff_probe": ("url",),
+    "dom_xss_taint_probe": ("url",),
 }
 
 

@@ -2064,9 +2064,25 @@ class PlatformDB:
         clean_type = (signal_type or "unknown").strip().lower()
         clean_cat = category if category in {"weak_signal", "arch_boundary"} else "weak_signal"
         clean_loc = (location or "").strip()[:500]
-        clean_status = status if status in {"open", "reviewed", "dismissed"} else "open"
+        # 规范化去重位置：剥离易变查询参数值，避免同一接口（如 wp-json/oembed?url=...）刷出十几条重复弱信号
+        dedup_loc = clean_loc.rstrip("/")
+        if "?" in dedup_loc:
+            base_u, _, q_part = dedup_loc.partition("?")
+            q_keys = sorted(
+                {seg.split("=", 1)[0].strip().lower() for seg in q_part.split("&") if seg.strip()}
+            )
+            dedup_loc = f"{base_u.rstrip('/')}?keys={','.join(q_keys)}" if q_keys else base_u.rstrip("/")
+
+        # negative: 否定类已排除记录自动归档为 dismissed，不再污染 open 队列
+        is_negative = clean_type.startswith("negative") or (summary or "").strip().lower().startswith(
+            "negative:"
+        )
+        if is_negative and status == "open":
+            clean_status = "dismissed"
+        else:
+            clean_status = status if status in {"open", "reviewed", "dismissed"} else "open"
         fp = hashlib.sha256(
-            f"{clean_domain}:{clean_realm}:{clean_type}:{clean_loc}".encode()
+            f"{clean_domain}:{clean_realm}:{clean_type}:{dedup_loc}".encode()
         ).hexdigest()[:20]
         ev_json = json.dumps(evidence or {}, ensure_ascii=False)
         now = _utc_now()

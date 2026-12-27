@@ -24,7 +24,7 @@ from logspecter.platform.tools import BaseTool, ToolContext
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
 _MAX_DOC_BYTES = 2 * 1024 * 1024
-_MAX_ENDPOINTS = 500
+_MAX_ENDPOINTS = 1000
 _MAX_WALL_TIMEOUT = 30.0
 _PER_REQ_TIMEOUT = 12.0
 _GRAPHQL_INTROSPECTION = (
@@ -76,8 +76,8 @@ class SchemaParseTool(BaseTool):
             },
             "max_endpoints": {
                 "type": "integer",
-                "default": 200,
-                "description": "Maximum endpoints/schema fields returned (1-500)",
+                "default": 500,
+                "description": "Maximum endpoints/schema fields returned (1-1000)",
             },
         },
         "required": ["url"],
@@ -196,7 +196,9 @@ class SchemaParseTool(BaseTool):
                     "name": str(value.get("name") or ""),
                 }
 
+        global_security = spec.get("security") if isinstance(spec.get("security"), list) else []
         endpoints: list[dict[str, Any]] = []
+        total_operations = 0
         paths = spec.get("paths") if isinstance(spec.get("paths"), dict) else {}
         for path, node in paths.items():
             if not isinstance(node, dict):
@@ -207,6 +209,9 @@ class SchemaParseTool(BaseTool):
             for method in _HTTP_METHODS:
                 operation = node.get(method)
                 if not isinstance(operation, dict):
+                    continue
+                total_operations += 1
+                if len(endpoints) >= limit:
                     continue
                 params: list[dict[str, Any]] = []
                 for raw in [*shared_params, *(operation.get("parameters") or [])]:
@@ -229,7 +234,25 @@ class SchemaParseTool(BaseTool):
                         body_types = [str(k) for k in content][:8]
                 elif isinstance(operation.get("consumes"), list):
                     body_types = [str(x) for x in operation["consumes"]][:8]
-                security = operation.get("security")
+
+                # 严格区分 OpenAPI / Swagger 2.0 三态：
+                # 1) 显式 "security": [] -> 覆盖全局鉴权，真正允许匿名访问 (anonymous_explicit)
+                # 2) 省略 "security" 且存在全局 security -> 继承全局认证 (inherited_global)
+                # 3) 显式指定非空 security -> 显式鉴权方案 (explicit_scheme)
+                has_op_security = "security" in operation and isinstance(operation.get("security"), list)
+                if has_op_security and len(operation["security"]) == 0:
+                    auth_mode = "anonymous_explicit"
+                    effective_security: list[Any] = []
+                elif has_op_security:
+                    auth_mode = "explicit_scheme"
+                    effective_security = operation["security"]
+                elif global_security:
+                    auth_mode = "inherited_global"
+                    effective_security = global_security
+                else:
+                    auth_mode = "none_declared"
+                    effective_security = []
+
                 endpoints.append(
                     {
                         "path": str(path),
@@ -239,16 +262,19 @@ class SchemaParseTool(BaseTool):
                         "tags": [str(t) for t in (operation.get("tags") or [])][:10],
                         "params": params[:40],
                         "request_body_types": body_types,
-                        "security": security if isinstance(security, list) else [],
+                        "auth_mode": auth_mode,
+                        "security": effective_security,
                         "responses": sorted(str(k) for k in (operation.get("responses") or {}))[
                             :12
                         ],
                     }
                 )
-                if len(endpoints) >= limit:
-                    break
-            if len(endpoints) >= limit:
-                break
+        anon_eps = [
+            f"{e['method']} {e['path']}"
+            for e in endpoints
+            if e.get("auth_mode") == "anonymous_explicit"
+        ]
+        inherited_count = sum(1 for e in endpoints if e.get("auth_mode") == "inherited_global")
         return {
             "schema_type": "openapi",
             "version": version,
@@ -256,6 +282,12 @@ class SchemaParseTool(BaseTool):
             "description": self.redact_text(str(info.get("description") or ""))[:500],
             "servers": [self.redact_text(s) for s in servers[:10]],
             "auth_schemes": auth_schemes,
+            "global_security": global_security,
+            "anonymous_endpoints_count": len(anon_eps),
+            "anonymous_endpoints": anon_eps[:80],
+            "inherited_auth_count": inherited_count,
+            "total_operations_in_spec": total_operations,
+            "truncated": total_operations > len(endpoints),
             "endpoints": endpoints,
             "endpoints_count": len(endpoints),
         }
@@ -331,9 +363,9 @@ class SchemaParseTool(BaseTool):
         except (TypeError, ValueError):
             wall_timeout = 20.0
         try:
-            limit = max(1, min(_MAX_ENDPOINTS, int(args.get("max_endpoints", 200))))
+            limit = max(1, min(_MAX_ENDPOINTS, int(args.get("max_endpoints", 500))))
         except (TypeError, ValueError):
-            limit = 200
+            limit = 500
 
         async def _run() -> dict[str, Any]:
             started = time.monotonic()
@@ -405,6 +437,44 @@ class SchemaParseTool(BaseTool):
                 parsed["findings_count"] = int(parsed.get("endpoints_count") or 0)
                 parsed["duration_ms"] = int((time.monotonic() - started) * 1000)
                 endpoints = parsed.get("endpoints") or []
+                persisted_endpoints = 0
+                if endpoints and ctx.db is not None and ctx.engagement_id:
+                    base_srv = (parsed.get("servers") or [url])[0]
+                    root_dom = (urlparse(base_srv).hostname or urlparse(url).hostname or "").lower()
+                    inv_rows: list[dict[str, Any]] = []
+                    for ep in endpoints[:_MAX_ENDPOINTS]:
+                        ep_path = str(ep.get("path") or "").strip()
+                        if not ep_path.startswith("/"):
+                            continue
+                        ep_method = str(ep.get("method") or "GET").upper()
+                        ep_url = urljoin(base_srv.rstrip("/") + "/", ep_path.lstrip("/"))
+                        inv_rows.append(
+                            {
+                                "value": f"{ep_method} {ep_path}",
+                                "url": ep_url,
+                                "asset_type": "endpoint",
+                                "title": str(ep.get("summary") or "")[:120],
+                                "metadata": {
+                                    "method": ep_method,
+                                    "path": ep_path,
+                                    "auth_mode": ep.get("auth_mode") or "",
+                                    "params": [p.get("name") for p in (ep.get("params") or [])[:12]],
+                                },
+                            }
+                        )
+                    if inv_rows:
+                        try:
+                            persisted_endpoints = int(
+                                ctx.db.upsert_inventory_assets(
+                                    engagement_id=ctx.engagement_id,
+                                    root_domain=root_dom,
+                                    assets=inv_rows,
+                                    source_tool=self.name,
+                                )
+                            )
+                        except Exception:
+                            persisted_endpoints = 0
+                parsed["persisted_to_inventory"] = persisted_endpoints
                 if endpoints:
                     targets = [
                         urljoin(url, str(e.get("path") or ""))

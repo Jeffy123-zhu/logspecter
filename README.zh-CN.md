@@ -316,6 +316,30 @@ logspecter/
 最精确的那一条（`openai-api-key` 优于 `authorization-header-bearer` 优于 `sensitive-json-key-value`），
 其余保留在证据链里，信息不丢失。
 
+## 可选模块：LogSpecter Platform（多智能体安全审计工作台与桌面端）
+
+默认 `pip install logspecter` 仅安装**确定性、零出网的核心扫描引擎**（`typer`、`rich`、`PyYAML`、`orjson`）。
+
+如需在核心扫描器之上启用交互式安全审计工作台、原生桌面端与多智能体编排，安装可选依赖即可：
+
+```bash
+pip install "logspecter[platform]"
+logspecter serve --host 127.0.0.1 --port 8003
+# 或直接启动原生桌面客户端（pywebview / Edge WebView2）
+python -m logspecter.desktop
+```
+
+Platform 层提供的核心能力：
+
+- **59 个内置安全审计与验证插件（`tools_ext/`）**：
+  - **Web / API 授权验证**：OpenAPI / Swagger 2.0 解析（区分显式 `security: []` 匿名接口与全局继承鉴权）、`nuclei_targeted`（40+ 技术栈指纹自动映射标签 + WAF/429 自适应降速）、`passive_asset_intel`（FOFA / Shodan / Quake 环境变量接入）、`injection_diff_probe`、`dom_xss_taint_probe`、`race_condition_probe`、`ws_probe`、`cloud_bucket_enum`、`subdomain_takeover_check`、`mobile_static_audit`。
+  - **双账号双向越权（`dual_account_bola` + `dual_account_vault`）**：独立账号 A/B 会话槽位、Burp 代理联动与 XML/HAR 1.2 导入、动态字段剥离语义 Diff 与独占金丝雀泄漏判定。
+  - **受控拟人浏览器交互（`browser_interact`）**：隔离 Playwright Chromium 沙箱（`goto`/`click`/`fill`/`press`/`scroll`/`wait`/`extract`），强制同根域护栏、自动捕获 XHR/Fetch 接口入库，遇验证码自动停手交回人工。
+  - **灰盒与回归闭环**：Python AST 跨文件路由与中间件鉴权分析（`greybox_route_anchor`）、协议行为驱动业务流图谱（`business_logic_graph`）、跨轮回归对比（`finding_regression_diff`）、SARIF 2.1.0 / HAR 导入器与脱敏经验记忆库（`playbook_memory`）。
+- **三级托管与双图多智能体编排（`autopilot.py` / `orchestra.py`）**：前缀稳定 Prompt 缓存、多 Worker 独立黑板协作（Recon / CodeAudit / Boundary / Verify）、执行器 + 指挥官 + 兜底指挥官接力监督，内置 Token 预算与停滞双刹车。
+- **独立公司数据库隔离与严格策略护栏**：每家目标公司独立 SQLite 数据库（`programs.py`）、`EngagementPolicy` 作用域门禁与写操作人工审批（`vault.py`）。
+- **Apple Pro 双主题桌面界面（`static/index.html`）**：支持「极光海雾（浅色）」与「暮光星云（深色）」光学磨砂玻璃界面、一键推进建议胶囊与实时缓存/路由监控。
+
 ## 安全
 
 报告默认脱敏：只输出掩码值与真实长度，除非显式指定 `--show-secrets`。基线文件只存指纹。

@@ -1,0 +1,657 @@
+"""Top-tier Bidirectional Dual-Account BOLA / IDOR Auditor + Burp Proxy Bridge (`dual_account_bola`).
+
+Surpasses basic status-code / length AuthMatrix checks by combining:
+1. Local Dual-Account Vault (credentials never echoed to LLM or logs).
+2. Burp Suite auto-launcher + Playwright visible browser capture chained through Burp 127.0.0.1:8080.
+3. Native Burp Suite XML (<items>) & HAR 1.2 ingestion with automatic object-ID extraction.
+4. Exclusive Owner-Canary Leak Detection (Account A's unique email/UUID/JWT sub found in Account B's response).
+5. Volatile-stripped Structural JSON Semantic Diff (distinguishing SAFE_OWN_DATA_ISOLATED from true BOLA).
+6. Bidirectional A->B and B->A replay with strict read-only default & rate limiting.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import subprocess
+import time
+from pathlib import Path
+from typing import Any, ClassVar
+from urllib.parse import urlparse
+
+from logspecter.platform.dual_account_vault import (
+    DualAccountVault,
+    find_burp_executable,
+    is_burp_proxy_listening,
+    normalize_route_template,
+    parse_burp_xml_or_har,
+    semantic_response_diff,
+)
+from logspecter.platform.tools import BaseTool, ToolContext
+from logspecter.platform.tools_ext._probe_common import (
+    clamp_float,
+    clamp_int,
+    record_weak_signal,
+    root_domain,
+)
+from logspecter.platform.tools_ext.http_replay import load_httpx
+
+_ACTIONS = ("status", "launch_burp", "capture_browser", "import_burp", "set_session", "audit")
+_ROLES = ("account_a", "account_b")
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_MAX_AUDIT_ENDPOINTS = 40
+_MAX_RESP_BYTES = 131_072
+
+
+class DualAccountBolaTool(BaseTool):
+    name = "dual_account_bola"
+    category = "dast"
+    description = (
+        "Top-tier dual-account BOLA / IDOR authorization auditor with Burp Suite proxy bridge, "
+        "Playwright live dual-session capture, Burp XML/HAR import, isolated credential vault, "
+        "exclusive owner-canary leak verification, and volatile-stripped JSON semantic diffing. "
+        "Actions: status, launch_burp, capture_browser, import_burp, set_session, audit. "
+        "Strictly read-only by default (GET/HEAD/OPTIONS); never leaks credentials to LLM."
+    )
+    description_zh = (
+        "双账号越权（BOLA/IDOR）顶级审计引擎：集成 BurpSuite 代理联动、Playwright 双账号实机抓包、"
+        "Burp XML/HAR 原生导入、本地隔离凭证保险箱、专属 Canary 隐私泄露核验与去噪 JSON 语义差分，"
+        "精准区分“真越权”与“返回各自正常数据”，默认只读安全重放且绝不泄露 Cookie/Token。"
+    )
+    binary = None
+    python_module = "httpx"
+    install_hint = "pip install httpx playwright"
+    timeout_seconds = 180
+    parameters: ClassVar[dict[str, Any]] = {
+        "type": "object",
+        "properties": {
+            "action": {
+                "type": "string",
+                "enum": list(_ACTIONS),
+                "default": "status",
+                "description": "Operation: status | launch_burp | capture_browser | import_burp | set_session | audit",
+            },
+            "role": {
+                "type": "string",
+                "enum": list(_ROLES),
+                "default": "account_a",
+                "description": "Target account slot for capture_browser / import_burp / set_session",
+            },
+            "start_url": {
+                "type": "string",
+                "default": "",
+                "description": "Target authorized URL to open during capture_browser or scope filter for audit",
+            },
+            "file_path": {
+                "type": "string",
+                "default": "",
+                "description": "Path to Burp Suite XML or HAR 1.2 capture file for import_burp",
+            },
+            "headers": {
+                "type": "object",
+                "default": {},
+                "description": "Auth headers (Cookie, Authorization, etc.) for set_session (stored in vault, never echoed)",
+            },
+            "canaries": {
+                "type": "array",
+                "items": {"type": "string"},
+                "default": [],
+                "description": "Optional explicit private identifiers for this account (e.g. email, user_id)",
+            },
+            "burp_path": {
+                "type": "string",
+                "default": "",
+                "description": "Optional explicit path to BurpSuite executable or JAR for launch_burp",
+            },
+            "use_burp_proxy": {
+                "type": "boolean",
+                "default": True,
+                "description": "Route capture_browser / audit traffic through local Burp proxy (127.0.0.1:8080) when listening",
+            },
+            "proxy_url": {
+                "type": "string",
+                "default": "http://127.0.0.1:8080",
+                "description": "Burp proxy URL",
+            },
+            "capture_seconds": {
+                "type": "integer",
+                "default": 90,
+                "description": "Interactive login & browsing window duration for capture_browser (15-300s)",
+            },
+            "bidirectional": {
+                "type": "boolean",
+                "default": True,
+                "description": "Audit both Account A endpoints with Account B AND Account B endpoints with Account A",
+            },
+            "allow_writes": {
+                "type": "boolean",
+                "default": False,
+                "description": "Explicit opt-in to replay state-changing methods (POST/PUT/PATCH/DELETE); default False (read-only)",
+            },
+            "max_endpoints": {
+                "type": "integer",
+                "default": 25,
+                "description": "Maximum endpoints to audit per direction (1-40)",
+            },
+            "timeout": {
+                "type": "number",
+                "default": 8.0,
+                "description": "Per-request timeout seconds (2-15)",
+            },
+        },
+        "required": ["action"],
+    }
+
+    def _vault(self, ctx: ToolContext) -> DualAccountVault:
+        vault_dir = ctx.workspace_root / ".dual_account_vault"
+        scope_key = ctx.engagement_id or "default"
+        return DualAccountVault(vault_dir=vault_dir, scope_key=scope_key)
+
+    def _build_client(self, *, timeout: float, proxy_url: str | None = None) -> Any:
+        httpx_mod = load_httpx()
+        kwargs: dict[str, Any] = {
+            "timeout": httpx_mod.Timeout(connect=min(4.0, timeout), read=timeout, write=5.0, pool=5.0),
+            "follow_redirects": False,
+            "verify": not proxy_url,
+            "trust_env": False,
+            "headers": {"User-Agent": "LogSpecter-DualAccountBOLA/2.0"},
+        }
+        if proxy_url:
+            kwargs["proxy"] = proxy_url
+        return httpx_mod.AsyncClient(**kwargs)
+
+    async def _action_launch_burp(self, args: dict[str, Any]) -> dict[str, Any]:
+        proxy_url = str(args.get("proxy_url") or "http://127.0.0.1:8080")
+        parsed = urlparse(proxy_url)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 8080
+        if is_burp_proxy_listening(host, port):
+            return {
+                "status": "ok",
+                "burp_running": True,
+                "proxy_url": proxy_url,
+                "message": "Burp Suite proxy is already listening.",
+            }
+
+        exe = str(args.get("burp_path") or "").strip() or (find_burp_executable() or "")
+        if not exe or not Path(exe).exists():
+            return {
+                "status": "not_found",
+                "burp_running": False,
+                "message": (
+                    "Burp Suite executable not found automatically. Set BURP_EXECUTABLE env var "
+                    "or pass burp_path, or launch Burp manually on 127.0.0.1:8080."
+                ),
+            }
+
+        cmd = ["java", "-jar", exe] if exe.lower().endswith(".jar") else [exe]
+        # Skip project wizard on Burp startup so 127.0.0.1:8080 proxy comes online automatically
+        cmd.extend(["--use-defaults", "--disable-auto-update"])
+        subprocess.Popen(cmd, cwd=str(Path(exe).parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        deadline = time.monotonic() + 25.0
+        while time.monotonic() < deadline:
+            if is_burp_proxy_listening(host, port):
+                return {
+                    "status": "ok",
+                    "burp_running": True,
+                    "proxy_url": proxy_url,
+                    "executable": exe,
+                    "message": "Burp Suite launched and proxy is listening on 127.0.0.1:8080.",
+                }
+            await asyncio.sleep(0.5)
+
+        return {
+            "status": "starting",
+            "burp_running": False,
+            "proxy_url": proxy_url,
+            "executable": exe,
+            "message": "Burp Suite process started; finish opening your project in Burp GUI so 127.0.0.1:8080 starts listening.",
+        }
+
+    async def _action_capture_browser(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        role = str(args.get("role") or "account_a")
+        start_url = str(args.get("start_url") or "").strip()
+        if not start_url.startswith(("http://", "https://")):
+            return {"status": "error", "error": "start_url must be a valid http(s) URL"}
+
+        capture_secs = clamp_int(args.get("capture_seconds"), 90, 15, 300)
+        proxy_url = str(args.get("proxy_url") or "http://127.0.0.1:8080")
+        use_proxy = bool(args.get("use_burp_proxy", True))
+        parsed_proxy = urlparse(proxy_url)
+        burp_live = use_proxy and is_burp_proxy_listening(parsed_proxy.hostname or "127.0.0.1", parsed_proxy.port or 8080)
+
+        try:
+            from playwright.async_api import async_playwright
+        except ImportError:
+            return {"status": "error", "error": "playwright is not installed in current environment"}
+
+        target_host = (urlparse(start_url).hostname or "").lower()
+        target_root = root_domain(target_host)
+        captured: list[dict[str, Any]] = []
+        auth_headers: dict[str, str] = {}
+
+        async with async_playwright() as p:
+            launch_kwargs: dict[str, Any] = {"headless": False}
+            if burp_live:
+                launch_kwargs["proxy"] = {"server": proxy_url}
+            browser = await p.chromium.launch(**launch_kwargs)
+            context = await browser.new_context(ignore_https_errors=True)
+            page = await context.new_page()
+
+            async def _on_response(resp: Any) -> None:
+                try:
+                    req = resp.request
+                    url = str(req.url or "")
+                    if not url.startswith(("http://", "https://")):
+                        return
+                    host = (urlparse(url).hostname or "").lower()
+                    if target_root and not (host == target_root or host.endswith("." + target_root)):
+                        return
+                    if req.resource_type not in {"xhr", "fetch", "document"}:
+                        return
+                    req_hdrs = await req.all_headers()
+                    for k, v in req_hdrs.items():
+                        if k.lower() in {"authorization", "cookie", "x-csrf-token", "x-xsrf-token", "x-auth-token", "x-tenant-id"} and v:
+                            auth_headers[k] = v
+                    body_sample = ""
+                    ctype = str(resp.headers.get("content-type") or "").lower()
+                    if any(t in ctype for t in ("json", "text", "xml")):
+                        try:
+                            body_sample = (await resp.text())[:4096]
+                        except Exception:
+                            body_sample = ""
+                    template, obj_ids = normalize_route_template(url)
+                    captured.append(
+                        {
+                            "method": str(req.method or "GET").upper(),
+                            "url": url,
+                            "route_template": template,
+                            "object_ids": obj_ids,
+                            "headers": {
+                                k: v
+                                for k, v in req_hdrs.items()
+                                if k.lower() in {"accept", "content-type", "x-requested-with"}
+                            },
+                            "body": (req.post_data or "")[:8192],
+                            "baseline_status": int(resp.status),
+                            "response_sample": body_sample,
+                        }
+                    )
+                except Exception:
+                    pass
+
+            page.on("response", lambda r: asyncio.create_task(_on_response(r)))
+            await page.goto(start_url, wait_until="domcontentloaded", timeout=20_000)
+
+            deadline = time.monotonic() + capture_secs
+            while time.monotonic() < deadline and not page.is_closed():
+                await asyncio.sleep(0.5)
+
+            try:
+                cookies = await context.cookies()
+                cookie_pairs = [
+                    f"{c['name']}={c['value']}"
+                    for c in cookies
+                    if not target_root or target_root in str(c.get("domain") or "").lower()
+                ]
+                if cookie_pairs:
+                    auth_headers["Cookie"] = "; ".join(cookie_pairs)
+            except Exception:
+                pass
+            await browser.close()
+
+        summary = self._vault(ctx).upsert_role(
+            role,
+            label=f"{role} (browser)",
+            headers=auth_headers,
+            requests=captured,
+            explicit_canaries=list(args.get("canaries") or []),
+        )
+        return {
+            "status": "ok",
+            "role": role,
+            "routed_through_burp_proxy": burp_live,
+            "captured_count": len(captured),
+            "vault": summary,
+        }
+
+    async def _action_import_burp(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        role = str(args.get("role") or "account_a")
+        fp_raw = str(args.get("file_path") or "").strip()
+        if not fp_raw:
+            return {"status": "error", "error": "file_path is required for import_burp"}
+        fp = Path(fp_raw)
+        if not fp.is_absolute():
+            fp = ctx.workspace_root / fp
+        if not fp.exists():
+            return {"status": "error", "error": f"Capture file not found: {fp}"}
+
+        parsed = parse_burp_xml_or_har(fp)
+        summary = self._vault(ctx).upsert_role(
+            role,
+            label=f"{role} ({parsed['format']})",
+            headers=parsed["headers"],
+            requests=parsed["requests"],
+            explicit_canaries=list(args.get("canaries") or []),
+        )
+        return {
+            "status": "ok",
+            "role": role,
+            "format": parsed["format"],
+            "imported_requests": len(parsed["requests"]),
+            "vault": summary,
+        }
+
+    @staticmethod
+    def _classify_triplet(
+        *,
+        status_owner: int,
+        status_peer: int,
+        status_anon: int,
+        diff_peer: dict[str, Any] | None,
+        diff_anon: dict[str, Any] | None,
+        has_object_ids: bool,
+    ) -> tuple[str, str]:
+        """Classify BOLA/IDOR severity with multi-signal anti-false-positive rules."""
+        if not (200 <= status_owner < 300):
+            return ("BASELINE_NON_2XX", f"Owner baseline returned HTTP {status_owner}; skipped differential.")
+
+        # 1. Gold-standard: exclusive owner private canary leaked to Anonymous
+        if 200 <= status_anon < 300 and diff_anon:
+            if diff_anon.get("leaked_canaries"):
+                return (
+                    "UNAUTH_PRIVATE_EXPOSURE",
+                    f"Anonymous HTTP {status_anon} leaked owner canaries ({len(diff_anon['leaked_canaries'])}).",
+                )
+            if diff_anon.get("exact_data_match") and has_object_ids:
+                return (
+                    "UNAUTH_PRIVATE_EXPOSURE",
+                    f"Anonymous HTTP {status_anon} returned identical data for object-ID endpoint.",
+                )
+
+        # 2. Gold-standard: exclusive owner private canary leaked to Cross-Tenant Peer (Account B)
+        if 200 <= status_peer < 300 and diff_peer:
+            if diff_peer.get("leaked_canaries"):
+                return (
+                    "CONFIRMED_BOLA_CANARY_LEAK",
+                    f"Cross-tenant HTTP {status_peer} leaked {len(diff_peer['leaked_canaries'])} exclusive owner canary value(s).",
+                )
+            val_sim = float(diff_peer.get("value_similarity") or 0.0)
+            key_jac = float(diff_peer.get("key_jaccard") or 0.0)
+            if has_object_ids and (diff_peer.get("exact_data_match") or val_sim >= 0.85):
+                return (
+                    "HIGH_LIKELIHOOD_BOLA",
+                    f"Cross-tenant HTTP {status_peer} on object-ID route matched owner values (value_sim={val_sim}, key_jaccard={key_jac}).",
+                )
+            if key_jac >= 0.70 and val_sim < 0.50:
+                return (
+                    "SAFE_OWN_DATA_ISOLATED",
+                    f"Cross-tenant HTTP {status_peer} shares schema (key_jaccard={key_jac}) but returns distinct peer data (value_sim={val_sim}).",
+                )
+            if not has_object_ids and val_sim >= 0.90:
+                return (
+                    "PUBLIC_OR_SHARED_RESOURCE",
+                    f"No object ID in route and identical response across accounts (value_sim={val_sim}); likely shared/public config.",
+                )
+            return (
+                "NEEDS_REVIEW_DIFFERENTIAL",
+                f"Cross-tenant HTTP {status_peer} returned partial similarity (value_sim={val_sim}, key_jaccard={key_jac}).",
+            )
+
+        if status_peer in (401, 403, 404):
+            return ("PROTECTED", f"Cross-tenant blocked with HTTP {status_peer}; anonymous HTTP {status_anon}.")
+        return ("INCONCLUSIVE", f"Owner={status_owner}, Peer={status_peer}, Anon={status_anon}.")
+
+    async def _send_one(
+        self,
+        client: Any,
+        *,
+        method: str,
+        url: str,
+        base_headers: dict[str, str],
+        auth_headers: dict[str, str],
+        body: str,
+    ) -> tuple[int, str]:
+        hdrs = dict(base_headers)
+        hdrs.update(auth_headers)
+        try:
+            resp = await client.request(
+                method,
+                url,
+                headers=hdrs,
+                content=body.encode("utf-8") if body and method not in _SAFE_METHODS else None,
+            )
+            return int(resp.status_code), (resp.text or "")[:_MAX_RESP_BYTES]
+        except Exception:
+            return 0, ""
+
+    async def _audit_direction(
+        self,
+        client: Any,
+        *,
+        direction: str,
+        owner_slot: dict[str, Any],
+        peer_slot: dict[str, Any],
+        allow_writes: bool,
+        max_endpoints: int,
+        scope_host: str,
+    ) -> list[dict[str, Any]]:
+        owner_hdrs = dict(owner_slot.get("headers") or {})
+        peer_hdrs = dict(peer_slot.get("headers") or {})
+        owner_canaries = set(owner_slot.get("canaries") or [])
+        peer_canaries = set(peer_slot.get("canaries") or [])
+        # Exclusive owner canaries: strings unique to owner that MUST NOT appear in peer's response
+        exclusive_owner_canaries = sorted(owner_canaries - peer_canaries)
+
+        reqs = list(owner_slot.get("requests") or [])
+        # Prioritize endpoints that contain explicit object IDs
+        reqs.sort(key=lambda r: (0 if r.get("object_ids") else 1, str(r.get("url") or "")))
+
+        results: list[dict[str, Any]] = []
+        audited = 0
+        for req in reqs:
+            if audited >= max_endpoints:
+                break
+            url = str(req.get("url") or "")
+            method = str(req.get("method") or "GET").upper()
+            if scope_host:
+                host = (urlparse(url).hostname or "").lower()
+                if not (host == scope_host or host.endswith("." + scope_host)):
+                    continue
+
+            if method not in _SAFE_METHODS and not allow_writes:
+                results.append(
+                    {
+                        "direction": direction,
+                        "method": method,
+                        "url": url,
+                        "route_template": req.get("route_template") or "",
+                        "object_ids": req.get("object_ids") or [],
+                        "verdict": "WRITE_CANDIDATE_SKIPPED",
+                        "reason": "State-changing method skipped in read-only mode (set allow_writes=true to test).",
+                    }
+                )
+                continue
+
+            audited += 1
+            base_hdrs = dict(req.get("headers") or {})
+            body = str(req.get("body") or "")
+
+            st_owner, body_owner = await self._send_one(
+                client, method=method, url=url, base_headers=base_hdrs, auth_headers=owner_hdrs, body=body
+            )
+            st_peer, body_peer = await self._send_one(
+                client, method=method, url=url, base_headers=base_hdrs, auth_headers=peer_hdrs, body=body
+            )
+            st_anon, body_anon = await self._send_one(
+                client, method=method, url=url, base_headers=base_hdrs, auth_headers={}, body=body
+            )
+
+            diff_peer = (
+                semantic_response_diff(body_owner, body_peer, owner_only_canaries=exclusive_owner_canaries)
+                if 200 <= st_owner < 300 and 200 <= st_peer < 300
+                else None
+            )
+            diff_anon = (
+                semantic_response_diff(body_owner, body_anon, owner_only_canaries=exclusive_owner_canaries)
+                if 200 <= st_owner < 300 and 200 <= st_anon < 300
+                else None
+            )
+
+            verdict, reason = self._classify_triplet(
+                status_owner=st_owner,
+                status_peer=st_peer,
+                status_anon=st_anon,
+                diff_peer=diff_peer,
+                diff_anon=diff_anon,
+                has_object_ids=bool(req.get("object_ids")),
+            )
+            results.append(
+                {
+                    "direction": direction,
+                    "method": method,
+                    "url": url,
+                    "route_template": req.get("route_template") or "",
+                    "object_ids": req.get("object_ids") or [],
+                    "status_owner": st_owner,
+                    "status_peer": st_peer,
+                    "status_anon": st_anon,
+                    "verdict": verdict,
+                    "reason": reason,
+                    "leaked_canary_count": len((diff_peer or {}).get("leaked_canaries") or [])
+                    + len((diff_anon or {}).get("leaked_canaries") or []),
+                    "key_jaccard": (diff_peer or {}).get("key_jaccard"),
+                    "value_similarity": (diff_peer or {}).get("value_similarity"),
+                }
+            )
+        return results
+
+    async def _action_audit(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        vault = self._vault(ctx)
+        data = vault.load()
+        slot_a = data.get("account_a") or {}
+        slot_b = data.get("account_b") or {}
+
+        if not (slot_a.get("headers") and slot_b.get("headers")):
+            return {
+                "status": "missing_sessions",
+                "error": "Both account_a and account_b sessions must be loaded in the vault before running audit.",
+                "vault": vault.redacted_summary(data),
+            }
+
+        max_ep = clamp_int(args.get("max_endpoints"), 25, 1, _MAX_AUDIT_ENDPOINTS)
+        timeout = clamp_float(args.get("timeout"), 8.0, 2.0, 15.0)
+        allow_writes = bool(args.get("allow_writes", False))
+        bidirectional = bool(args.get("bidirectional", True))
+
+        start_url = str(args.get("start_url") or "").strip()
+        scope_host = root_domain((urlparse(start_url).hostname or "").lower()) if start_url else ""
+
+        proxy_url = str(args.get("proxy_url") or "http://127.0.0.1:8080")
+        use_proxy = bool(args.get("use_burp_proxy", True))
+        parsed_p = urlparse(proxy_url)
+        active_proxy = (
+            proxy_url
+            if use_proxy and is_burp_proxy_listening(parsed_p.hostname or "127.0.0.1", parsed_p.port or 8080)
+            else None
+        )
+
+        rows: list[dict[str, Any]] = []
+        async with self._build_client(timeout=timeout, proxy_url=active_proxy) as client:
+            rows.extend(
+                await self._audit_direction(
+                    client,
+                    direction="A_to_B",
+                    owner_slot=slot_a,
+                    peer_slot=slot_b,
+                    allow_writes=allow_writes,
+                    max_endpoints=max_ep,
+                    scope_host=scope_host,
+                )
+            )
+            if bidirectional and slot_b.get("requests"):
+                rows.extend(
+                    await self._audit_direction(
+                        client,
+                        direction="B_to_A",
+                        owner_slot=slot_b,
+                        peer_slot=slot_a,
+                        allow_writes=allow_writes,
+                        max_endpoints=max_ep,
+                        scope_host=scope_host,
+                    )
+                )
+
+        high_risk_verdicts = {"CONFIRMED_BOLA_CANARY_LEAK", "UNAUTH_PRIVATE_EXPOSURE", "HIGH_LIKELIHOOD_BOLA"}
+        high_risk = [r for r in rows if r["verdict"] in high_risk_verdicts]
+        counts: dict[str, int] = {}
+        for r in rows:
+            counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
+
+        # Persist high-risk BOLA hits into weak_signals for Critic/Hypothesis pipeline
+        signals_logged = 0
+        for hit in high_risk[:15]:
+            try:
+                record_weak_signal(
+                    ctx,
+                    category="bola_idor_dual_account",
+                    url=hit["url"],
+                    title=f"{hit['verdict']} ({hit['direction']}) @ {hit['method']} {hit['route_template']}",
+                    summary=hit["reason"],
+                    evidence={
+                        "direction": hit["direction"],
+                        "method": hit["method"],
+                        "status_owner": hit["status_owner"],
+                        "status_peer": hit["status_peer"],
+                        "status_anon": hit["status_anon"],
+                        "leaked_canary_count": hit["leaked_canary_count"],
+                        "value_similarity": hit["value_similarity"],
+                        "key_jaccard": hit["key_jaccard"],
+                    },
+                    score=90 if hit["verdict"] == "CONFIRMED_BOLA_CANARY_LEAK" else 78,
+                )
+                signals_logged += 1
+            except Exception:
+                pass
+
+        return {
+            "status": "ok",
+            "routed_through_burp_proxy": bool(active_proxy),
+            "bidirectional": bidirectional,
+            "allow_writes": allow_writes,
+            "total_evaluated": len(rows),
+            "verdict_counts": counts,
+            "high_risk_findings": high_risk,
+            "signals_logged": signals_logged,
+            "results": rows[:50],
+            "vault": vault.redacted_summary(data),
+        }
+
+    async def _run_async(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        action = str(args.get("action") or "status").strip().lower()
+        if action == "status":
+            return {"status": "ok", "vault": self._vault(ctx).redacted_summary()}
+        if action == "launch_burp":
+            return await self._action_launch_burp(args)
+        if action == "capture_browser":
+            return await self._action_capture_browser(args, ctx)
+        if action == "import_burp":
+            return await self._action_import_burp(args, ctx)
+        if action == "set_session":
+            role = str(args.get("role") or "account_a")
+            hdrs = args.get("headers") if isinstance(args.get("headers"), dict) else {}
+            if not hdrs:
+                return {"status": "error", "error": "headers dict is required for set_session"}
+            summary = self._vault(ctx).upsert_role(
+                role,
+                label=role,
+                headers={str(k): str(v) for k, v in hdrs.items()},
+                explicit_canaries=list(args.get("canaries") or []),
+            )
+            return {"status": "ok", "role": role, "vault": summary}
+        if action == "audit":
+            return await self._action_audit(args, ctx)
+        return {"status": "error", "error": f"Unknown action: {action}"}
+
+    def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        return asyncio.run(self._run_async(args, ctx))

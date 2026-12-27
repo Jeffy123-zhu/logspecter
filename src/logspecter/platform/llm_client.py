@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -54,6 +55,39 @@ def is_gateway_loop_target(base_url: str, gateway_url: str | None = None) -> boo
         if same_host and port == gw_port:
             return True
     return False
+
+
+def _extract_cache_hit_tokens(usage: Any) -> int:
+    """提取上游返回的 Prompt Cache 命中 Token 数（兼容 DeepSeek / OpenAI / Gemini / Anthropic）。"""
+    if usage is None:
+        return 0
+    if isinstance(usage, dict):
+        direct = usage.get("prompt_cache_hit_tokens") or usage.get("cache_read_input_tokens")
+        if direct:
+            return int(direct)
+        details = usage.get("prompt_tokens_details") or usage.get("input_tokens_details")
+        if isinstance(details, dict) and details.get("cached_tokens"):
+            return int(details["cached_tokens"])
+        return 0
+    for attr in ("prompt_cache_hit_tokens", "cache_read_input_tokens"):
+        val = getattr(usage, attr, None)
+        if val:
+            return int(val)
+    extra = getattr(usage, "model_extra", None)
+    if isinstance(extra, dict):
+        direct = extra.get("prompt_cache_hit_tokens") or extra.get("cache_read_input_tokens")
+        if direct:
+            return int(direct)
+    details = getattr(usage, "prompt_tokens_details", None)
+    if details is not None:
+        cached = (
+            details.get("cached_tokens")
+            if isinstance(details, dict)
+            else getattr(details, "cached_tokens", None)
+        )
+        if cached:
+            return int(cached)
+    return 0
 
 
 def _estimate_tokens(text: str) -> int:
@@ -424,6 +458,29 @@ def heuristic_triage(finding: dict[str, Any]) -> TriageDecision:
     )
 
 
+def _extract_tc_extra_content(tc: Any) -> Any:
+    """提取 Gemini 等思考模型附在 tool_call 上的 extra_content（含 thought_signature）。"""
+    extra = getattr(tc, "extra_content", None)
+    if extra is not None:
+        return extra
+    model_extra = getattr(tc, "model_extra", None)
+    if isinstance(model_extra, dict) and model_extra.get("extra_content") is not None:
+        return model_extra["extra_content"]
+    return None
+
+
+def _serialize_tool_call(tc: Any) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "id": tc.id,
+        "type": "function",
+        "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+    }
+    extra_content = _extract_tc_extra_content(tc)
+    if extra_content is not None:
+        item["extra_content"] = extra_content
+    return item
+
+
 class LLMClient:
     """支持 OpenAI / DeepSeek / 国产模型 / Anthropic / Gemini / Ollama 与代理的异步客户端。"""
 
@@ -457,6 +514,8 @@ class LLMClient:
         self._http_client = http_client
         self.last_route: str = "DIRECT"
         self.last_fallback_reason: str = ""
+        self.last_actual_model: str = ""
+        self.last_actual_base_url: str = ""
 
         resolved_gw = (
             gateway_url.strip().rstrip("/") if gateway_url is not None else get_gateway_url()
@@ -490,15 +549,21 @@ class LLMClient:
         if not self.gateway_url:
             return False
         health_url = _gateway_health_url(self.gateway_url)
-        try:
-            if self._http_client is not None:
-                resp = await self._http_client.request("GET", health_url, timeout=0.4)
-            else:
-                async with _build_async_http_client(proxy="", timeout=0.4) as probe_client:
-                    resp = await probe_client.request("GET", health_url)
-            return int(resp.status_code) < 500
-        except Exception:
-            return False
+        for attempt in range(2):
+            try:
+                if self._http_client is not None:
+                    resp = await self._http_client.request("GET", health_url, timeout=1.5)
+                else:
+                    async with _build_async_http_client(proxy="", timeout=1.5) as probe_client:
+                        resp = await probe_client.request("GET", health_url)
+                if int(resp.status_code) < 500:
+                    return True
+            except Exception:
+                if attempt == 0:
+                    await asyncio.sleep(0.15)
+                    continue
+                return False
+        return False
 
     async def _resolve_chat_client(
         self, extra_headers: dict[str, str] | None = None
@@ -744,8 +809,8 @@ class LLMClient:
         out_tok = int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0
         self.db.record_llm_call(
             purpose=purpose,
-            model=self.model,
-            base_url=self.base_url,
+            model=self.last_actual_model or self.model,
+            base_url=self.last_actual_base_url or self.base_url,
             request_preview=req_preview,
             response_preview=resp_preview,
             input_tokens=in_tok,
@@ -891,15 +956,25 @@ class LLMClient:
     def _extract_route_headers(self, headers: Any, *, via_gateway: bool) -> tuple[str, str]:
         route = ""
         reason = ""
+        actual_model = ""
+        actual_upstream = ""
         if headers is not None:
             route = str(headers.get("x-llm-gateway-route") or "").strip().upper()
             raw_reason = str(headers.get("x-llm-gateway-fallback-reason") or "").strip()
             if raw_reason:
                 reason = unquote(raw_reason)
+            raw_model = str(headers.get("x-llm-gateway-model") or "").strip()
+            if raw_model:
+                actual_model = unquote(raw_model)
+            raw_upstream = str(headers.get("x-llm-gateway-upstream") or "").strip()
+            if raw_upstream:
+                actual_upstream = unquote(raw_upstream)
         if not route:
             route = "PRIMARY" if via_gateway else "DIRECT"
         self.last_route = route
         self.last_fallback_reason = reason
+        self.last_actual_model = actual_model or self.model
+        self.last_actual_base_url = actual_upstream or self.base_url
         return route, reason
 
     async def chat_with_tools(
@@ -908,6 +983,7 @@ class LLMClient:
         *,
         tools: list[dict[str, Any]],
         conversation_id: str = "",
+        force_fallback: bool = False,
     ) -> Any:
         """执行带 Function Calling 的 Chat Completion，并自动写入 LLM Recording。"""
         if not self.enabled:
@@ -931,6 +1007,8 @@ class LLMClient:
                 )
                 assert client is not None
                 via_gateway = client is self._gateway_client and self._gateway_client is not None
+                if force_fallback and via_gateway:
+                    extra["X-LLM-Gateway-Force-Fallback"] = "1"
                 kwargs: dict[str, Any] = {
                     "model": self.model,
                     "messages": messages,
@@ -988,6 +1066,7 @@ class LLMClient:
         *,
         tools: list[dict[str, Any]],
         conversation_id: str = "",
+        force_fallback: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
         """流式执行带 Function Calling 的 Chat Completion，逐片产出 route / delta / step_complete 事件。"""
         if not self.enabled:
@@ -1011,11 +1090,7 @@ class LLMClient:
             if text:
                 yield {"type": "delta", "content": text}
             assembled_tcs = [
-                {
-                    "id": tc.id,
-                    "type": "function",
-                    "function": {"name": tc.function.name, "arguments": tc.function.arguments},
-                }
+                _serialize_tool_call(tc)
                 for tc in (getattr(msg, "tool_calls", None) or [])
             ]
             usage = getattr(resp, "usage", None)
@@ -1035,6 +1110,8 @@ class LLMClient:
         client, extra = await self._resolve_chat_client(self._session_headers(conversation_id))
         assert client is not None
         via_gateway = client is self._gateway_client and self._gateway_client is not None
+        if force_fallback and via_gateway:
+            extra["X-LLM-Gateway-Force-Fallback"] = "1"
         is_mocked = type(client.chat.completions.create).__module__.startswith("unittest.mock")
         if is_mocked or not hasattr(client.chat.completions, "with_raw_response"):
             resp = await self.chat_with_tools(
@@ -1051,11 +1128,7 @@ class LLMClient:
             if text:
                 yield {"type": "delta", "content": text}
             assembled_tcs = [
-                {
-                    "id": tc.id,
-                    "type": "function",
-                    "function": {"name": tc.function.name, "arguments": tc.function.arguments},
-                }
+                _serialize_tool_call(tc)
                 for tc in (getattr(msg, "tool_calls", None) or [])
             ]
             usage = getattr(resp, "usage", None)
@@ -1096,26 +1169,36 @@ class LLMClient:
                     raise
 
             route, reason = self._extract_route_headers(raw.headers, via_gateway=via_gateway)
+            actual_model = self.last_actual_model or self.model
             yield {
                 "type": "route",
                 "route": route,
                 "fallback_reason": reason,
-                "model": self.model,
+                "model": actual_model,
             }
 
             content_parts: list[str] = []
             tc_buckets: dict[int, dict[str, Any]] = {}
+            id_to_idx: dict[str, int] = {}
             in_tok = 0
             out_tok = 0
+            cache_hit_tok = 0
+            last_finish_reason = ""
 
             async for chunk in raw.parse():
                 usage = getattr(chunk, "usage", None)
                 if usage:
                     in_tok = int(getattr(usage, "prompt_tokens", 0) or in_tok)
                     out_tok = int(getattr(usage, "completion_tokens", 0) or out_tok)
+                    ch = _extract_cache_hit_tokens(usage)
+                    if ch > cache_hit_tok:
+                        cache_hit_tok = ch
 
                 choices = getattr(chunk, "choices", None) or []
                 for choice in choices:
+                    fr = getattr(choice, "finish_reason", None)
+                    if isinstance(fr, str) and fr:
+                        last_finish_reason = fr
                     delta = getattr(choice, "delta", None)
                     if delta is None:
                         continue
@@ -1126,7 +1209,27 @@ class LLMClient:
 
                     delta_tcs = getattr(delta, "tool_calls", None) or []
                     for tc in delta_tcs:
-                        idx = int(getattr(tc, "index", 0) or 0)
+                        raw_idx = getattr(tc, "index", None)
+                        tc_id = getattr(tc, "id", None)
+                        tc_id_str = str(tc_id) if tc_id else ""
+                        if tc_id_str and tc_id_str in id_to_idx:
+                            idx = id_to_idx[tc_id_str]
+                        elif raw_idx is not None:
+                            cand_idx = int(raw_idx)
+                            if (
+                                cand_idx in tc_buckets
+                                and tc_id_str
+                                and tc_buckets[cand_idx]["id"]
+                                and tc_buckets[cand_idx]["id"] != tc_id_str
+                            ):
+                                idx = (max(tc_buckets) + 1) if tc_buckets else 0
+                            else:
+                                idx = cand_idx
+                        elif tc_id_str:
+                            idx = (max(tc_buckets) + 1) if tc_buckets else 0
+                        else:
+                            idx = max(tc_buckets) if tc_buckets else 0
+
                         bucket = tc_buckets.setdefault(
                             idx,
                             {
@@ -1135,9 +1238,12 @@ class LLMClient:
                                 "function": {"name": "", "arguments": ""},
                             },
                         )
-                        tc_id = getattr(tc, "id", None)
-                        if tc_id:
-                            bucket["id"] = str(tc_id)
+                        if tc_id_str:
+                            bucket["id"] = tc_id_str
+                            id_to_idx[tc_id_str] = idx
+                        extra_content = _extract_tc_extra_content(tc)
+                        if extra_content is not None:
+                            bucket["extra_content"] = extra_content
                         fn = getattr(tc, "function", None)
                         if fn is not None:
                             fn_name = getattr(fn, "name", None)
@@ -1180,8 +1286,10 @@ class LLMClient:
                 "tool_calls": assembled_tcs,
                 "input_tokens": in_tok,
                 "output_tokens": out_tok,
+                "cache_hit_tokens": cache_hit_tok,
                 "route": route,
                 "fallback_reason": reason,
+                "finish_reason": last_finish_reason,
             }
         except Exception as exc:
             self._record(

@@ -68,7 +68,11 @@ bb-smoke-*/
 batch-out/
 tg-r2/
 .logspecter-programs*/
+.logspecter-desktop-profile/
 .playwright-tmp/
 .pw-probe-*/
 playwright-artifacts-*/
 pytest-of-*/
+scripts/_*.py
+scripts/*.bak
+tools/

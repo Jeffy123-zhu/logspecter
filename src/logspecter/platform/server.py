@@ -395,7 +395,13 @@ def create_app(
         event_bus=bus,
         spawn_web_audit_cb=_spawn_web_audit,
     )
-    web_supervisor = WebAuditSupervisor(db, tool_runner, bus=bus)
+    web_supervisor = WebAuditSupervisor(
+        db,
+        tool_runner,
+        bus=bus,
+        prescreen=os.environ.get("LOGSPECTER_PRESCREEN", "1").strip().lower()
+        not in {"0", "false", "off", "no"},
+    )
     chat_agent = ChatAgent(db, tool_runner, event_bus=bus)
 
     async def index(request: Request) -> Response:
@@ -732,6 +738,74 @@ def create_app(
 
         result = await chat_agent.handle_turn(conv_id, text)
         return JSONResponse(result)
+
+    async def send_autopilot_stream(request: Request) -> Response:
+        """双模型指挥官 × 执行手自动接力 SSE 流（最多 4 轮 + Token 预算 + 停滞自动刹车）。"""
+        conv_id = request.path_params["id"]
+        if db.get_conversation(conv_id) is None:
+            return JSONResponse({"error": "Conversation not found"}, status_code=404)
+
+        body: dict[str, Any] = {}
+        with contextlib.suppress(Exception):
+            body = await request.json()
+        text = str(body.get("content") or body.get("message") or "").strip()
+
+        from logspecter.platform.autopilot import AutoPilotConfig, AutoPilotOrchestrator
+
+        cfg = AutoPilotConfig.from_payload(body)
+        pilot = AutoPilotOrchestrator(db, chat_agent)
+        keepalive_sec = max(0.02, float(sse_keepalive_seconds))
+
+        async def _sse_gen():
+            queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+
+            async def _producer() -> None:
+                try:
+                    async for ev in pilot.run_stream(conv_id, text, config=cfg):
+                        await queue.put(("event", ev))
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    await queue.put(("error", exc))
+                finally:
+                    await queue.put(("done", None))
+
+            prod_task = asyncio.create_task(_producer())
+            try:
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        kind, payload = await asyncio.wait_for(queue.get(), timeout=keepalive_sec)
+                    except (asyncio.TimeoutError, TimeoutError):
+                        if await request.is_disconnected():
+                            break
+                        yield b": keepalive\n\n"
+                        continue
+
+                    if kind == "event":
+                        yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode()
+                    elif kind == "error":
+                        err_ev = {"type": "error", "error": f"{type(payload).__name__}: {payload}"}
+                        yield f"data: {json.dumps(err_ev, ensure_ascii=False)}\n\n".encode()
+                        break
+                    elif kind == "done":
+                        break
+            finally:
+                if not prod_task.done():
+                    prod_task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError, Exception):
+                        await prod_task
+
+        return StreamingResponse(
+            _sse_gen(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     async def send_chat_message_stream(request: Request) -> Response:
         conv_id = request.path_params["id"]
@@ -1562,6 +1636,67 @@ def create_app(
             }
         )
 
+    async def decide_hypothesis(request: Request) -> JSONResponse:
+        """小白决策副驾驶接口：对 needs_human 假设一键拍板（正常业务忽略 / 异常继续深挖）。"""
+        hyp_id = str(request.path_params.get("id") or "").strip()
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"error": "invalid JSON body"}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"error": "JSON object expected"}, status_code=400)
+        decision = str(body.get("decision") or "").strip().lower()
+        note = str(body.get("note") or "").strip()[:300]
+        tech_stack = str(body.get("tech_stack") or "general").strip() or "general"
+
+        existing = db.get_hypothesis(hyp_id) if hasattr(db, "get_hypothesis") else None
+        if existing is None:
+            return JSONResponse({"error": "hypothesis not found"}, status_code=404)
+
+        if decision == "dismiss":
+            updated = db.update_hypothesis(
+                hyp_id,
+                status="ruled_out",
+                critic_reason=f"操作员判定为正常业务（忽略）{': ' + note if note else ''}",
+            )
+            try:
+                from logspecter.platform.playbook_memory import PlaybookMemoryStore
+
+                store = PlaybookMemoryStore()
+                try:
+                    store.upsert_lesson(
+                        tech_stack=tech_stack,
+                        kind="false_positive_skip",
+                        title=str(existing.get("title") or hyp_id),
+                        guidance=note or "Operator confirmed expected business behavior; skip repeat checks.",
+                    )
+                finally:
+                    store.close()
+            except Exception:
+                pass
+            return JSONResponse({"status": "ok", "decision": "dismiss", "hypothesis": updated})
+
+        if decision == "investigate":
+            updated = db.update_hypothesis(
+                hyp_id,
+                status="verifying",
+                critic_reason=f"操作员确认为异常业务线索，要求优先深挖{': ' + note if note else ''}",
+            )
+            title = str(existing.get("title") or hyp_id)
+            followup = f"操作员已确认假设 {hyp_id}（{title}）不属于正常业务，请优先围绕这条线索深挖验证，完成后用大白话汇报结论。"
+            return JSONResponse(
+                {
+                    "status": "ok",
+                    "decision": "investigate",
+                    "hypothesis": updated,
+                    "suggested_prompt": followup,
+                }
+            )
+
+        return JSONResponse(
+            {"error": "decision must be 'dismiss' or 'investigate'"}, status_code=400
+        )
+
     async def ingest_core_report(request: Request) -> JSONResponse:
         from logspecter.platform.core_bridge import ingest_core_json_passive
 
@@ -1728,6 +1863,11 @@ def create_app(
             send_chat_message_stream,
             methods=["POST"],
         ),
+        Route(
+            "/api/conversations/{id}/autopilot/stream",
+            send_autopilot_stream,
+            methods=["POST"],
+        ),
         Route("/api/engagements", list_engagements, methods=["GET"]),
         Route("/api/engagements", create_engagement, methods=["POST"]),
         Route("/api/engagements/{id}", get_engagement, methods=["GET"]),
@@ -1739,6 +1879,7 @@ def create_app(
         Route("/api/engagements/{id}/findings", get_findings, methods=["GET"]),
         Route("/api/engagements/{id}/orchestrate", orchestrate_engagement, methods=["POST"]),
         Route("/api/engagements/{id}/hypotheses", get_hypotheses, methods=["GET"]),
+        Route("/api/hypotheses/{id}/decide", decide_hypothesis, methods=["POST"]),
         Route("/api/engagements/{id}/ingest-core", ingest_core_report, methods=["POST"]),
         Route("/api/engagements/{id}/handoff", get_handoff, methods=["GET"]),
         Route("/api/engagements/{id}/agent-runs", get_agent_runs, methods=["GET"]),
@@ -1873,10 +2014,21 @@ def create_app(
         body: dict[str, Any] = {}
         with contextlib.suppress(Exception):
             body = await request.json()
+        auto_placeholder = bool(body.get("auto_placeholder"))
         name = str(body.get("name") or body.get("program") or "").strip()
-        if not name:
-            return JSONResponse({"error": "missing 'name'"}, status_code=400)
-        meta = registry.ensure(name, name=str(body.get("display_name") or name).strip())
+        if not name and auto_placeholder:
+            name = f"prog-{uuid.uuid4().hex[:6]}"
+            display_name = "新公司（待粘贴规则）"
+        else:
+            if not name:
+                return JSONResponse({"error": "missing 'name'"}, status_code=400)
+            display_name = str(body.get("display_name") or name).strip()
+        meta = registry.ensure(name, name=display_name)
+        if auto_placeholder:
+            with contextlib.suppress(Exception):
+                new_db = registry.db_for(meta["id"])
+                if not new_db.list_conversations():
+                    new_db.create_conversation(title="粘贴 VDP 规则开始审计", agent_type="auto")
         return JSONResponse({"ok": True, "program": meta}, status_code=201)
 
     app = Starlette(
