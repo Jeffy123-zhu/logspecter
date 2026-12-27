@@ -31,17 +31,27 @@ Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQ
 
 <p>
   <a href="#quick-start">Quick Start</a> ·
+  <a href="#security-workbench">AI Workbench &amp; Desktop App</a> ·
   <a href="#mcp-server-ai-agents">MCP / AI Shield</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
   <a href="#specterql">SpecterQL</a> ·
   <a href="#blast-radius">Blast-Radius</a> ·
   <a href="#plugin-sdk">Plugin SDK</a> ·
-  <a href="#github-action--sarif-210">CI &amp; SARIF</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="README.zh-CN.md">中文文档</a>
 </p>
 
 <br/>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workbench-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/workbench-light.jpg">
+  <img alt="LogSpecter Security Operations Workbench — Dual-Theme Apple Pro Desktop App" src="docs/assets/workbench-dark.jpg" width="880">
+</picture>
+
+<br/><sub><i>LogSpecter Native Desktop Workbench — auto-adapts to GitHub Dark (Twilight Velvet Glow) &amp; Light (Luminous Aurora Mist).</i></sub>
+
+<br/><br/>
 
 <img src="docs/assets/terminal-demo.svg" alt="LogSpecter CLI, SpecterQL, and Blast-Radius Demo" width="880">
 
@@ -316,30 +326,56 @@ Full rule reference: [`docs/rules.md`](docs/rules.md).
 
 </details>
 
-## Optional: LogSpecter Platform (Multi-Agent Audit Workbench & Desktop App)
+<a id="security-workbench"></a>
+## LogSpecter Platform — Autonomous Security Workbench &amp; Desktop App
 
 The default `pip install logspecter` installs only the **deterministic, zero-network core engine** (`typer`, `rich`, `PyYAML`, `orjson`).
 
-When you also want an interactive security operations workbench, native desktop app, and multi-agent audit orchestration on top of the core scanner, install the optional `platform` extra:
+Install the optional `platform` extra to unlock the full **59-tool Multi-Agent Security Operations Workbench** and **Native Desktop App** (`pywebview` / Edge WebView2):
 
 ```bash
 pip install "logspecter[platform]"
 logspecter serve --host 127.0.0.1 --port 8003
-# Or launch the native desktop shell (pywebview / Edge WebView2)
+# Or launch the native desktop app directly
 python -m logspecter.desktop
 ```
 
-What the optional Platform layer adds:
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/workbench-light.jpg" alt="LogSpecter Luminous Aurora Mist (Light Mode)" width="100%">
+      <br/><sub><b>Luminous Aurora Mist (Light)</b> · Frosted Glass &amp; Optical Silk</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/workbench-dark.jpg" alt="LogSpecter Twilight Velvet Glow (Dark Mode)" width="100%">
+      <br/><sub><b>Twilight Velvet Glow (Dark)</b> · Midnight-Indigo Volumetric Glow</sub>
+    </td>
+  </tr>
+</table>
+</div>
 
-- **59 Built-In Audit & Verification Plugins (`tools_ext/`)**:
-  - **Authorized Web & API Verification**: OpenAPI/Swagger 2.0 `schema_parse` (explicit `security: []` anonymous vs. global inherited auth separation), `nuclei_targeted` (40+ tech fingerprint auto-tag mapping + WAF/429 adaptive rate backoff), `passive_asset_intel` (FOFA / Shodan / Quake env-key integration), `injection_diff_probe`, `dom_xss_taint_probe`, `race_condition_probe`, `ws_probe`, `cloud_bucket_enum`, `subdomain_takeover_check`, and `mobile_static_audit`.
-  - **Bidirectional Dual-Account BOLA/IDOR (`dual_account_bola` + `dual_account_vault`)**: isolated Account A / B credential vault, Burp Suite proxy & XML/HAR 1.2 import, volatile-stripped JSON semantic diff, and exclusive owner-canary leak detection.
-  - **Controlled Interactive Browser (`browser_interact`)**: isolated Playwright Chromium sandbox (`goto`, `click`, `fill`, `press`, `scroll`, `wait`, `extract`) with same-root-domain scope guard, automatic XHR/Fetch endpoint persistence, optional Burp proxy chaining, and automatic stop on CAPTCHA / anti-bot challenges (`captcha_human_required`).
-  - **Greybox & Regression Tooling**: Python AST cross-file route/middleware analyzer (`greybox_route_anchor`), protocol-driven workflow graph (`business_logic_graph`), cross-run regression diff (`finding_regression_diff`), SARIF 2.1.0 / HAR importer (`sarif_har_importer`), and anonymized cross-engagement `playbook_memory`.
-- **3-Tier Auto-Pilot & Dual-Graph Orchestration (`autopilot.py`, `orchestra.py`)**: prefix-stable prompt caching, isolated multi-worker blackboard (`ReconWorker`, `CodeAuditWorker`, `BoundaryWorker`, `VerifyWorker`), supervised Executor -> Director -> Fallback Director relay, and hard token-budget / stall brakes.
-- **Typed `EvidenceStep` Contract & Independent Critic**: deterministic red-line rules plus optional adversarial LLM review prevent unverified weak signals from being promoted to `confirmed`.
-- **Policy, Approval Vault & Isolated Programs**: per-program SQLite database isolation (`programs.py`), host/path scope guardrails (`policy.py`), and explicit human approval gates (`vault.py`) before any active write/replay action.
-- **Apple Pro Dual-Theme UI (`static/index.html`)**: frosted-glass workbench with **Luminous Aurora Mist** (light) and **Twilight Velvet Glow** (dark) optical backdrops, one-click action pills, plain-language hypothesis copilot cards, and live cache/route telemetry.
+### 3-Tier Auto-Pilot &amp; Multi-Agent Architecture
+
+```mermaid
+flowchart LR
+    U["Operator / Native Desktop App"] --> P["Per-Program SQLite\n+ Policy &amp; Approval Vault"]
+    P --> E["Tier 1: Fast Executor\nPrefix-Cached Tool Loop"]
+    E --> W["59 Built-In Plugins\nWeb / API / BOLA / Browser / AST"]
+    W --> B["Dual-Graph Blackboard\nAssets · Weak Signals · Hypotheses"]
+    B --> D["Tier 2/3: Director + Fallback\nCritic Review · Budget &amp; Stall Brakes"]
+    D -->|Next Verified Directive| E
+```
+
+### 59-Tool Platform Capability Matrix
+
+| Domain | Key Built-In Plugins | Highlights &amp; Guardrails |
+| :--- | :--- | :--- |
+| **Web &amp; API Recon / Verification** | `schema_parse`, `nuclei_targeted`, `passive_asset_intel`, `injection_diff_probe`, `dom_xss_taint_probe`, `race_condition_probe`, `ws_probe`, `cloud_bucket_enum`, `subdomain_takeover_check`, `mobile_static_audit` | Swagger 2.0 / OpenAPI `security: []` explicit anonymous vs. inherited auth separation; 40+ tech fingerprint auto-tags &amp; WAF/429 adaptive backoff; FOFA / Shodan / Quake env-key support. |
+| **Dual-Account BOLA / IDOR** | `dual_account_bola`, `dual_account_vault` | Isolated Account A / B credential vault, Burp Suite proxy &amp; XML/HAR 1.2 import, volatile-field-stripped JSON semantic diff, and exclusive owner-canary leak detection. |
+| **Controlled Browser Automation** | `browser_interact`, `browser_inspect`, `browser_capture` | Isolated Playwright Chromium sandbox (`goto`, `click`, `fill`, `press`, `scroll`, `wait`, `extract`), same-root-domain scope guard, automatic XHR/Fetch endpoint persistence, and automatic stop on CAPTCHA (`captcha_human_required`). |
+| **Greybox AST &amp; Regression Loop** | `greybox_route_anchor`, `business_logic_graph`, `finding_regression_diff`, `sarif_har_importer`, `playbook_memory` | Cross-file Python AST route &amp; middleware auth tracing, protocol-driven workflow graphs, `NEW/PERSISTENT/RESOLVED/REGRESSED` diffs, SARIF 2.1.0 / HAR import, and anonymized cross-engagement memory. |
+| **Governance &amp; Cost Control** | `EngagementPolicy`, `EvidenceStep` Critic, `autopilot.py` | Mandatory scope gating, human-in-the-loop write approvals, prefix-stable prompt caching, live route/cache telemetry, and hard token-budget + stall brakes. |
 
 ---
 

@@ -10,8 +10,16 @@
 [![CI Status](https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jeffy123-zhu/logspecter/actions)
 [![License](https://img.shields.io/badge/license-Apache--2.0-059669?style=flat-square)](https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE)
 
-**面向云端结构化日志的凭据泄露扫描器。** 正则负责初筛，香农熵与启发式层负责判断「像不像真钥匙」，
-JSON 结构层负责回答「谁、通过哪个字段、泄露了什么」。扫几十 GB 日志内存不涨。
+**面向云端结构化日志的凭据泄露扫描器 + 多智能体安全审计桌面工作台。** 正则负责初筛，香农熵与启发式层负责判断「像不像真钥匙」，JSON 结构层负责回答「谁、通过哪个字段、泄露了什么」，扫几十 GB 日志内存不涨；安装 `[platform]` 即可解锁 59 工具多智能体安全工作台与原生桌面客户端。
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workbench-dark.jpg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/workbench-light.jpg">
+  <img alt="LogSpecter 安全审计工作台双主题界面" src="docs/assets/workbench-dark.jpg" width="880">
+</picture>
+<br/><sub><i>LogSpecter 原生桌面工作台 — 自动跟随 GitHub 深色（暮光星云）与浅色（极光海雾）切换预览</i></sub>
+</div>
 
 ```
 $ logspecter scan cloudtrail-2026-08-30.json.gz --stats
@@ -316,29 +324,55 @@ logspecter/
 最精确的那一条（`openai-api-key` 优于 `authorization-header-bearer` 优于 `sensitive-json-key-value`），
 其余保留在证据链里，信息不丢失。
 
-## 可选模块：LogSpecter Platform（多智能体安全审计工作台与桌面端）
+## LogSpecter Platform — 多智能体安全审计工作台与原生桌面端
 
 默认 `pip install logspecter` 仅安装**确定性、零出网的核心扫描引擎**（`typer`、`rich`、`PyYAML`、`orjson`）。
 
-如需在核心扫描器之上启用交互式安全审计工作台、原生桌面端与多智能体编排，安装可选依赖即可：
+安装可选 `platform` 扩展即可启动完整的 **59 工具多智能体安全审计工作台** 与 **原生桌面客户端**（`pywebview` / Edge WebView2）：
 
 ```bash
 pip install "logspecter[platform]"
 logspecter serve --host 127.0.0.1 --port 8003
-# 或直接启动原生桌面客户端（pywebview / Edge WebView2）
+# 或直接启动原生桌面客户端
 python -m logspecter.desktop
 ```
 
-Platform 层提供的核心能力：
+<div align="center">
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/assets/workbench-light.jpg" alt="极光海雾（浅色模式）" width="100%">
+      <br/><sub><b>极光海雾（浅色）</b> · 磨砂玻璃与光学丝绸</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/assets/workbench-dark.jpg" alt="暮光星云（深色模式）" width="100%">
+      <br/><sub><b>暮光星云（深色）</b> · 午夜靛蓝体积光晕</sub>
+    </td>
+  </tr>
+</table>
+</div>
 
-- **59 个内置安全审计与验证插件（`tools_ext/`）**：
-  - **Web / API 授权验证**：OpenAPI / Swagger 2.0 解析（区分显式 `security: []` 匿名接口与全局继承鉴权）、`nuclei_targeted`（40+ 技术栈指纹自动映射标签 + WAF/429 自适应降速）、`passive_asset_intel`（FOFA / Shodan / Quake 环境变量接入）、`injection_diff_probe`、`dom_xss_taint_probe`、`race_condition_probe`、`ws_probe`、`cloud_bucket_enum`、`subdomain_takeover_check`、`mobile_static_audit`。
-  - **双账号双向越权（`dual_account_bola` + `dual_account_vault`）**：独立账号 A/B 会话槽位、Burp 代理联动与 XML/HAR 1.2 导入、动态字段剥离语义 Diff 与独占金丝雀泄漏判定。
-  - **受控拟人浏览器交互（`browser_interact`）**：隔离 Playwright Chromium 沙箱（`goto`/`click`/`fill`/`press`/`scroll`/`wait`/`extract`），强制同根域护栏、自动捕获 XHR/Fetch 接口入库，遇验证码自动停手交回人工。
-  - **灰盒与回归闭环**：Python AST 跨文件路由与中间件鉴权分析（`greybox_route_anchor`）、协议行为驱动业务流图谱（`business_logic_graph`）、跨轮回归对比（`finding_regression_diff`）、SARIF 2.1.0 / HAR 导入器与脱敏经验记忆库（`playbook_memory`）。
-- **三级托管与双图多智能体编排（`autopilot.py` / `orchestra.py`）**：前缀稳定 Prompt 缓存、多 Worker 独立黑板协作（Recon / CodeAudit / Boundary / Verify）、执行器 + 指挥官 + 兜底指挥官接力监督，内置 Token 预算与停滞双刹车。
-- **独立公司数据库隔离与严格策略护栏**：每家目标公司独立 SQLite 数据库（`programs.py`）、`EngagementPolicy` 作用域门禁与写操作人工审批（`vault.py`）。
-- **Apple Pro 双主题桌面界面（`static/index.html`）**：支持「极光海雾（浅色）」与「暮光星云（深色）」光学磨砂玻璃界面、一键推进建议胶囊与实时缓存/路由监控。
+### 三级托管与多智能体架构
+
+```mermaid
+flowchart LR
+    U["操作员 / 原生桌面端"] --> P["每家公司独立 SQLite\n+ 作用域策略与审批保险库"]
+    P --> E["一级：高速执行器\n前缀缓存多工具循环"]
+    E --> W["59 个内置安全插件\nWeb / API / 双账号越权 / 浏览器 / AST"]
+    W --> B["双图谱黑板\n资产库 · 弱信号 · 假设板"]
+    B --> D["二/三级：指挥官 + 兜底指挥官\n独立复核 · 预算与停滞双刹车"]
+    D -->|下发纠偏与推进指令| E
+```
+
+### 59 工具核心能力矩阵
+
+| 能力域 | 核心内置插件 | 关键特性与安全护栏 |
+| :--- | :--- | :--- |
+| **Web / API 测绘与验证** | `schema_parse`, `nuclei_targeted`, `passive_asset_intel`, `injection_diff_probe`, `dom_xss_taint_probe`, `race_condition_probe`, `ws_probe`, `cloud_bucket_enum`, `subdomain_takeover_check`, `mobile_static_audit` | OpenAPI / Swagger 2.0 精准区分显式 `security: []` 匿名接口与全局继承鉴权；40+ 技术栈指纹自动映射 Nuclei 标签 + WAF/429 自适应降速；FOFA / Shodan / Quake 环境变量接入。 |
+| **双账号双向越权（BOLA/IDOR）** | `dual_account_bola`, `dual_account_vault` | 账号 A/B 独立会话槽位、Burp 代理联动与 XML/HAR 1.2 导入、动态字段剥离语义 Diff 与独占金丝雀泄漏判定。 |
+| **受控拟人浏览器交互** | `browser_interact`, `browser_inspect`, `browser_capture` | 隔离 Playwright Chromium 沙箱（`goto`/`click`/`fill`/`press`/`scroll`/`wait`/`extract`），强制同根域护栏、自动捕获 XHR/Fetch 接口入库，遇验证码自动停手交回人工。 |
+| **灰盒 AST 与回归闭环** | `greybox_route_anchor`, `business_logic_graph`, `finding_regression_diff`, `sarif_har_importer`, `playbook_memory` | Python AST 跨文件路由与中间件鉴权定位、协议行为驱动业务流图谱、`NEW/PERSISTENT/RESOLVED/REGRESSED` 回归对比、SARIF 2.1.0 / HAR 导入与脱敏经验记忆库。 |
+| **治理、成本与可视化** | `EngagementPolicy`, `EvidenceStep` Critic, `autopilot.py` | 作用域强拦截、写操作人工审批、前缀稳定 Prompt 缓存、实时缓存命中/路由监控、Token 预算与停滞双刹车。 |
 
 ## 安全
 
