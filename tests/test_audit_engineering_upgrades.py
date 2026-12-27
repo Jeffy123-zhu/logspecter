@@ -312,7 +312,7 @@ def test_fold_preserves_task_ids_and_continue_reuses_running_task(tmp_path: Path
             "status": "success",
             "tool": "list_tasks",
             "tasks": [
-                {"id": "eng-961d9b272b", "name": "Zecible VDP Recon", "status": "running", "objective": "x" * 300}
+                {"id": "eng-961d9b272b", "name": "Acme VDP Recon", "status": "running", "objective": "x" * 300}
                 for _ in range(5)
             ],
         },
@@ -325,9 +325,9 @@ def test_fold_preserves_task_ids_and_continue_reuses_running_task(tmp_path: Path
     db = PlatformDB(tmp_path / "resume.db")
     try:
         real_eng = db.create_engagement(
-            name="Zecible VDP Recon",
-            objective="Recon zecible.fr",
-            target_paths=["https://zecible.fr"],
+            name="Acme VDP Recon",
+            objective="Recon acme.example",
+            target_paths=["https://acme.example"],
             status="running",
         )
         conv = db.create_conversation(title="New Chat", agent_type="auto")
@@ -378,7 +378,6 @@ def test_asset_coverage_tracker_and_token_budget_brake(tmp_path: Path, monkeypat
         assert "alpha.example.com" not in cov
     finally:
         db.close()
-
 
 
 

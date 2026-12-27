@@ -1,16 +1,10 @@
 <!-- mcp-name: io.github.Jeffy123-zhu/logspecter -->
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg">
-  <img alt="LogSpecter — Schema-Aware Secret Scanner, SpecterQL & Blast-Radius Engine" src="docs/assets/hero-dark.svg" width="880">
-</picture>
-
-<br/>
+<h1>LogSpecter</h1>
 
 **Stop leaking secrets into cloud logs and AI agents.**<br/>
-Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQL` engine, and post-leak blast-radius analyzer — 100% offline, zero outbound calls.
+Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQL` engine, and post-leak blast-radius analyzer. The core scanner is 100% offline, with zero outbound calls.
 
 <p>
   <a href="https://pepy.tech/project/logspecter"><img src="https://img.shields.io/pepy/dt/logspecter?style=flat-square&color=4F46E5" alt="PyPI Downloads"></a>
@@ -30,30 +24,27 @@ Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQ
 </p>
 
 <p>
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="#security-workbench">AI Workbench &amp; Desktop App</a> ·
-  <a href="#mcp-server-ai-agents">MCP / AI Shield</a> ·
-  <a href="#benchmarks">Benchmarks</a> ·
-  <a href="#specterql">SpecterQL</a> ·
-  <a href="#blast-radius">Blast-Radius</a> ·
-  <a href="#plugin-sdk">Plugin SDK</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="README.zh-CN.md">中文文档</a>
+  <a href="#quick-start"><b>Quick Start</b></a> &nbsp;·&nbsp;
+  <a href="#security-workbench"><b>Workbench Gallery</b></a> &nbsp;·&nbsp;
+  <a href="#mcp-server-ai-agents"><b>MCP / AI Shield</b></a> &nbsp;·&nbsp;
+  <a href="#benchmarks"><b>Benchmarks</b></a> &nbsp;·&nbsp;
+  <a href="#specterql"><b>SpecterQL</b></a> &nbsp;·&nbsp;
+  <a href="#blast-radius"><b>Blast-Radius</b></a> &nbsp;·&nbsp;
+  <a href="#plugin-sdk"><b>Plugin SDK</b></a> &nbsp;·&nbsp;
+  <a href="#architecture"><b>Architecture</b></a> &nbsp;·&nbsp;
+  <a href="README.zh-CN.md"><b>中文文档</b></a>
 </p>
 
 <br/>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workbench-dark.jpg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/workbench-light.jpg">
-  <img alt="LogSpecter Security Operations Workbench — Dual-Theme Apple Pro Desktop App" src="docs/assets/workbench-dark.jpg" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workbench-en-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/workbench-en-light.webp">
+  <img alt="LogSpecter v1.2.4 workbench dashboard in dark mode — genuine UI screenshot" src="docs/assets/workbench-en-dark.webp" width="100%">
 </picture>
 
-<br/><sub><i>LogSpecter Native Desktop Workbench — auto-adapts to GitHub Dark (Twilight Velvet Glow) &amp; Light (Luminous Aurora Mist).</i></sub>
-
-<br/><br/>
-
-<img src="docs/assets/terminal-demo.svg" alt="LogSpecter CLI, SpecterQL, and Blast-Radius Demo" width="880">
+<br/>
+<sub><b>Real UI. No concept art.</b> Captured from the live LogSpecter v1.2.4 workbench and themed for GitHub Dark &amp; Light.<br/>Demo screens use an isolated workspace with synthetic logs and fictional project names — no customer data.</sub>
 
 </div>
 
@@ -340,20 +331,32 @@ logspecter serve --host 127.0.0.1 --port 8003
 python -m logspecter.desktop
 ```
 
-<div align="center">
+### Inside the real workbench
+
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="docs/assets/workbench-light.jpg" alt="LogSpecter Luminous Aurora Mist (Light Mode)" width="100%">
-      <br/><sub><b>Luminous Aurora Mist (Light)</b> · Frosted Glass &amp; Optical Silk</sub>
+    <td width="50%" valign="top">
+      <a href="docs/assets/home-en-dark.webp"><img src="docs/assets/home-en-dark.webp" alt="LogSpecter home screen in dark mode with natural-language prompt bar and workflow shortcuts" width="100%"></a>
+      <br/><sub><b>Prompt-native home.</b> Start from a GitHub repo, a local log path, or a one-click audit playbook.</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="docs/assets/workbench-dark.jpg" alt="LogSpecter Twilight Velvet Glow (Dark Mode)" width="100%">
-      <br/><sub><b>Twilight Velvet Glow (Dark)</b> · Midnight-Indigo Volumetric Glow</sub>
+    <td width="50%" valign="top">
+      <a href="docs/assets/findings-en-dark.webp"><img src="docs/assets/findings-en-dark.webp" alt="Findings table showing masked credentials, locations, heuristic verdicts and confidence" width="100%"></a>
+      <br/><sub><b>Evidence without exposure.</b> Masked secrets, <code>file:line</code> locations, verdicts, confidence and triage engine in one view.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/graph-en-dark.webp"><img src="docs/assets/graph-en-dark.webp" alt="Asset and Schema Graph linking demo log sources to schema paths, detection rules and masked findings" width="100%"></a>
+      <br/><sub><b>From raw log to masked finding.</b> The Asset / Schema Graph traces every source → schema path → rule → finding hop.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/tools-en-dark.webp"><img src="docs/assets/tools-en-dark.webp" alt="Tool execution log with run source, status, latency and arguments" width="100%"></a>
+      <br/><sub><b>Every tool call on the record.</b> Source, status, latency, arguments and redacted output — expand any row.</sub>
     </td>
   </tr>
 </table>
-</div>
+
+<p align="center"><sub><b>All four views are real captures of the running app.</b> Open any card at full resolution, or jump to the <a href="docs/assets/workbench-en-light.webp">light-mode dashboard</a>.<br/>Captured from LogSpecter v1.2.4 against an isolated SQLite workspace seeded with synthetic logs and fictional demo tasks.</sub></p>
 
 ### 3-Tier Auto-Pilot &amp; Multi-Agent Architecture
 

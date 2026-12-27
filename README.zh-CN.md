@@ -1,4 +1,10 @@
 # LogSpecter
+
+<div align="center">
+
+**停止把密钥泄露进云端日志和 AI Agent。**<br/>
+常驻内存约 35 MiB 的流式凭据扫描器、本地 LLM/MCP 脱敏盾、`SpecterQL` 查询引擎与泄露后爆炸半径分析器。核心扫描引擎 100% 离线，零出网请求。
+
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14441/badge)](https://www.bestpractices.dev/projects/14441)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Jeffy123-zhu/logspecter/badge)](https://scorecard.dev/viewer/?uri=github.com/Jeffy123-zhu/logspecter)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Jeffy123-zhu_logspecter&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Jeffy123-zhu_logspecter)
@@ -10,27 +16,20 @@
 [![CI Status](https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jeffy123-zhu/logspecter/actions)
 [![License](https://img.shields.io/badge/license-Apache--2.0-059669?style=flat-square)](https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE)
 
-**面向云端结构化日志的凭据泄露扫描器 + 多智能体安全审计桌面工作台。** 正则负责初筛，香农熵与启发式层负责判断「像不像真钥匙」，JSON 结构层负责回答「谁、通过哪个字段、泄露了什么」，扫几十 GB 日志内存不涨；安装 `[platform]` 即可解锁 59 工具多智能体安全工作台与原生桌面客户端。
+<br/>
 
-<div align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workbench-dark.jpg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/workbench-light.jpg">
-  <img alt="LogSpecter 安全审计工作台双主题界面" src="docs/assets/workbench-dark.jpg" width="880">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workbench-zh-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/workbench-zh-light.webp">
+  <img alt="LogSpecter v1.2.4 工作台仪表盘深色界面实拍" src="docs/assets/workbench-zh-dark.webp" width="100%">
 </picture>
-<br/><sub><i>LogSpecter 原生桌面工作台 — 自动跟随 GitHub 深色（暮光星云）与浅色（极光海雾）切换预览</i></sub>
+
+<br/>
+<sub><b>真实界面，不是概念图。</b> 截图来自实际运行的 LogSpecter v1.2.4 工作台，随 GitHub 深色 / 浅色主题自动切换。<br/>演示数据位于隔离工作区，仅含合成日志与虚构项目名，不含任何客户数据。</sub>
+
 </div>
 
-```
-$ logspecter scan cloudtrail-2026-08-30.json.gz --stats
-
-  CRITICAL   openai-api-key   AWS IAM User (Alice) → action: AssumeRole
-                              → requestParameters.headers.Authorization
-                              cloudtrail-2026-08-30.json.gz:81421 @byte 24118904
-                              sk-p********kAyS (len=64)   conf 1.00 / H 5.19
-```
-
-不是「第 800 行有个可疑字符串」，而是具体的身份、具体的 API 动作、具体的 JSON 路径。
+**正则负责初筛，香农熵与启发式层判断「像不像真钥匙」，JSON 结构层回答「谁、通过哪个字段、泄露了什么」，扫几十 GB 日志内存不涨。** 安装 `[platform]` 即可解锁 59 工具多智能体安全工作台与原生桌面客户端。
 
 ---
 
@@ -337,20 +336,32 @@ logspecter serve --host 127.0.0.1 --port 8003
 python -m logspecter.desktop
 ```
 
-<div align="center">
+### 真实工作台一瞥
+
 <table>
   <tr>
-    <td align="center" width="50%">
-      <img src="docs/assets/workbench-light.jpg" alt="极光海雾（浅色模式）" width="100%">
-      <br/><sub><b>极光海雾（浅色）</b> · 磨砂玻璃与光学丝绸</sub>
+    <td width="50%" valign="top">
+      <a href="docs/assets/home-zh-dark.webp"><img src="docs/assets/home-zh-dark.webp" alt="LogSpecter 深色首页：自然语言输入框与一键审计快捷入口" width="100%"></a>
+      <br/><sub><b>一句话开审的主页。</b> 粘贴 GitHub 仓库、输入本地日志路径，或直接点选一套审计剧本。</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="docs/assets/workbench-dark.jpg" alt="暮光星云（深色模式）" width="100%">
-      <br/><sub><b>暮光星云（深色）</b> · 午夜靛蓝体积光晕</sub>
+    <td width="50%" valign="top">
+      <a href="docs/assets/findings-zh-dark.webp"><img src="docs/assets/findings-zh-dark.webp" alt="漏洞与凭据列表：脱敏密文、文件行号、判定结果与置信度" width="100%"></a>
+      <br/><sub><b>证据可见，密钥不裸奔。</b> 掩码密文、<code>file:line</code> 定位、研判结论、置信度与引擎同屏可查。</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/assets/graph-zh-dark.webp"><img src="docs/assets/graph-zh-dark.webp" alt="资产与 Schema 图谱：从演示日志源出发，经字段路径与检测规则，连到脱敏告警" width="100%"></a>
+      <br/><sub><b>从日志源头到脱敏告警。</b> Asset / Schema Graph 把 source → schema path → rule → finding 的每一跳摊开给你看。</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/assets/tools-zh-dark.webp"><img src="docs/assets/tools-zh-dark.webp" alt="工具执行记录：来源、运行状态、耗时与入参摘要一目了然" width="100%"></a>
+      <br/><sub><b>每次工具调用都有账可查。</b> 来源、状态、耗时、完整入参与脱敏输出，点击任意行即可展开。</sub>
     </td>
   </tr>
 </table>
-</div>
+
+<p align="center"><sub><b>以上四张均为实际运行界面截图。</b> 点击卡片可查看完整分辨率，或直接看 <a href="docs/assets/workbench-zh-light.webp">浅色模式仪表盘</a>。<br/>截图取自 LogSpecter v1.2.4：隔离的 SQLite 工作区，仅使用合成日志和虚构演示任务。</sub></p>
 
 ### 三级托管与多智能体架构
 

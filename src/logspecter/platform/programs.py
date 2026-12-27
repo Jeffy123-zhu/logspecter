@@ -182,7 +182,7 @@ class ProgramRegistry:
     def resolve_alias(self, program_id: str) -> str:
         """把自动推导出来的名字映射到已经存在的正式公司。
 
-        `ziffdavis.com` 推导出 `ziffdavis`，而人工建的是 `ziffdavis-vdp` —— 没有这层
+        `acme-corp.com` 推导出 `acme-corp`，而人工建的是 `acme-vdp` —— 没有这层
         映射就会给同一个客户开两个库，任务建进空壳里，然后校验器拿一个别库里的
         engagement_id 去比白名单，表现为「in-scope 目标全被判越界」。
         """
@@ -483,7 +483,7 @@ class SwitchablePlatformDB:
         """建任务时归到"当前公司"。
 
         默认 **不再按目标域名自动开新公司**。理由（实测踩到的坑）：一个客户往往有
-        几十上百个根域（Ziff Davis 有 180 个），按域名推导会给每个根域开一个新库，
+        几十上百个根域（大型客户可能有 180 个），按域名推导会给每个根域开一个新库，
         结果任务进空壳、资产写进另一个库，`list_tasks` 和 `list_assets` 读到两套数据，
         表现为"读取路径坏了、total 恒为 0"。
 

@@ -40,14 +40,14 @@ class ProgramManageTool(BaseTool):
             "program": {
                 "type": "string",
                 "default": "",
-                "description": "公司标识（英文数字，会成为数据库文件名），如 nasa-vdp",
+                "description": "公司标识（英文数字，会成为数据库文件名），如 acme-vdp",
             },
             "alias_of": {
                 "type": "string",
                 "default": "",
                 "description": (
                     "action=alias 时必填：把 program 这个别名指向 alias_of 这个正式公司。"
-                    "例如 program=ziffdavis, alias_of=ziffdavis-vdp"
+                    "例如 program=acme-corp, alias_of=acme-vdp"
                 ),
             },
             "name": {

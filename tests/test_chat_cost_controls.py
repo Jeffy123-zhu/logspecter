@@ -30,7 +30,7 @@ def test_default_rounds_stage_routing_and_full_coverage(tmp_path) -> None:
         assert all_names <= covered, f"unrouted tools: {sorted(all_names - covered)}"
         conv = db.create_conversation(title="stage routing")
 
-        recon, is_eng = agent._select_tools_for_turn(conv, "对 zecible.com 开始资产发现并绘制攻击面")
+        recon, is_eng = agent._select_tools_for_turn(conv, "对 acme.example 开始资产发现并绘制攻击面")
         assert is_eng is False
         recon_names = {t["function"]["name"] for t in recon}
         assert {"asset_discover", "url_harvest", "arch_radar", "list_assets"} <= recon_names

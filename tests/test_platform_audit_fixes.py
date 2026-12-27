@@ -23,29 +23,29 @@ def test_schema_parse_distinguishes_anonymous_explicit_from_inherited_global_and
     spec = {
         "swagger": "2.0",
         "info": {"title": "Control Panel API", "version": "6.67"},
-        "host": "cp.target.test",
+        "host": "api.example.test",
         "basePath": "/api/v0",
         "schemes": ["https"],
         "securityDefinitions": {"Token": {"type": "apiKey", "in": "header", "name": "Authorization"}},
         "security": [{"Token": []}],
         "paths": {
-            "/version/": {
+            "/public/status/": {
                 "get": {
-                    "summary": "Public version",
+                    "summary": "Public service status",
                     "security": [],  # Explicitly anonymous!
                     "responses": {"200": {"description": "ok"}},
                 }
             },
-            "/thirdparty/o365/outlooktoken/": {
+            "/integrations/mail/token/": {
                 "post": {
-                    "summary": "Exchange O365 JWT",
+                    "summary": "Issue a scoped integration token",
                     "security": [],  # Explicitly anonymous!
                     "responses": {"200": {"description": "ok"}},
                 }
             },
-            "/auth/permissions/": {
+            "/admin/permissions/": {
                 "get": {
-                    "summary": "Check permissions",
+                    "summary": "Inspect account permissions",
                     # security omitted -> inherits global [{"Token": []}]!
                     "parameters": [
                         {"name": "object_id", "in": "query", "type": "integer"},
@@ -68,23 +68,26 @@ def test_schema_parse_distinguishes_anonymous_explicit_from_inherited_global_and
     eng = db.create_engagement(
         name="Schema Audit",
         objective="verify swagger security semantics",
-        target_paths=["cp.target.test"],
+        target_paths=["api.example.test"],
         triage_engine="api_audit",
     )
     ctx = ToolContext(db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"])
-    res = _MockSchemaTool().run({"url": "https://cp.target.test/api/v0/swagger.json"}, ctx)
+    res = _MockSchemaTool().run({"url": "https://api.example.test/api/v0/swagger.json"}, ctx)
 
     assert res["status"] == "success"
     assert res["total_operations_in_spec"] == 3
     assert res["anonymous_endpoints_count"] == 2
     assert res["inherited_auth_count"] == 1
-    assert set(res["anonymous_endpoints"]) == {"GET /version/", "POST /thirdparty/o365/outlooktoken/"}
+    assert set(res["anonymous_endpoints"]) == {
+        "GET /public/status/",
+        "POST /integrations/mail/token/",
+    }
 
     by_path = {e["path"]: e for e in res["endpoints"]}
-    assert by_path["/version/"]["auth_mode"] == "anonymous_explicit"
-    assert by_path["/version/"]["security"] == []
-    assert by_path["/auth/permissions/"]["auth_mode"] == "inherited_global"
-    assert by_path["/auth/permissions/"]["security"] == [{"Token": []}]
+    assert by_path["/public/status/"]["auth_mode"] == "anonymous_explicit"
+    assert by_path["/public/status/"]["security"] == []
+    assert by_path["/admin/permissions/"]["auth_mode"] == "inherited_global"
+    assert by_path["/admin/permissions/"]["security"] == [{"Token": []}]
 
     # Verify all 3 endpoints were persisted into asset_inventory
     assert res["persisted_to_inventory"] == 3

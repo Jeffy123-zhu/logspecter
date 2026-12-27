@@ -41,7 +41,7 @@ def test_shared_llm_profiles_are_visible_to_every_company(tmp_path: Path) -> Non
     assert "api_key" not in shared_profiles[0]
 
     # Brand-new company "beta" (never had profiles) immediately sees the active Gemini config.
-    for company in ("beta", "zecible", "alpha"):
+    for company in ("beta", "gamma", "alpha"):
         proxy.registry.set_current(company)
         cfg = proxy.get_active_llm_config()
         assert cfg["model"] == "gemini-4-neon"
