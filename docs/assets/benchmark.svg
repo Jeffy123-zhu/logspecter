@@ -21,16 +21,16 @@
 
   <!-- Left Panel: Scan Latency (Lower is Better) -->
   <text x="28" y="92" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="700">
-    Scan Time — lower is faster (8.1x faster)
+    Scan Time — lower is faster (8.7x faster)
   </text>
 
-  <text x="28" y="122" fill="#E6EDF3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">LogSpecter 1.1.0</text>
-  <rect x="172" y="108" width="44" height="20" rx="5" fill="url(#bar-ls)"/>
-  <text x="226" y="122" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">0.148 s (32.1 MiB RSS)</text>
+  <text x="28" y="122" fill="#E6EDF3" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">LogSpecter 1.2.4</text>
+  <rect x="172" y="108" width="27" height="20" rx="5" fill="url(#bar-ls)"/>
+  <text x="226" y="122" fill="#6EE7B7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="700">0.124 s (32.4 MiB RSS)</text>
 
-  <text x="28" y="156" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">TruffleHog 3.100</text>
+  <text x="28" y="156" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">TruffleHog 3.100.1</text>
   <rect x="172" y="142" width="236" height="20" rx="5" fill="#30363D"/>
-  <text x="418" y="156" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">1.193 s</text>
+  <text x="418" y="156" fill="#8B949E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5">1.076 s</text>
 
   <!-- Right Panel: F1 Score (Higher is Better) -->
   <line x1="486" y1="76" x2="486" y2="178" stroke="#21262D" stroke-width="1"/>
@@ -53,6 +53,6 @@
     <text x="102" y="224" fill="#E6EDF3">48 / 0 / 0 (LogSpecter)</text>
     <text x="284" y="224" fill="#8B949E">vs 24 / 0 / 24 (TruffleHog)</text>
     <text x="510" y="224" fill="#7DD3FC" font-weight="700">ReDoS Trap Latency:</text>
-    <text x="656" y="224" fill="#E6EDF3">45.7 ms (static AST guard)</text>
+    <text x="656" y="224" fill="#E6EDF3">39.3 ms (static AST guard)</text>
   </g>
 </svg>

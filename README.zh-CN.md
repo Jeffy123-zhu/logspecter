@@ -5,15 +5,13 @@
 **停止把密钥泄露进云端日志和 AI Agent。**<br/>
 常驻内存约 35 MiB 的流式凭据扫描器、本地 LLM/MCP 脱敏盾、`SpecterQL` 查询引擎与泄露后爆炸半径分析器。核心扫描引擎 100% 离线，零出网请求。
 
+[![PyPI version](https://img.shields.io/pypi/v/logspecter.svg?style=flat-square&color=0284C7)](https://pypi.org/project/logspecter/)
+[![Python Version](https://img.shields.io/pypi/pyversions/logspecter.svg?style=flat-square)](https://pypi.org/project/logspecter/)
+[![CI Status](https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/14441/badge)](https://www.bestpractices.dev/projects/14441)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Jeffy123-zhu/logspecter/badge)](https://scorecard.dev/viewer/?uri=github.com/Jeffy123-zhu/logspecter)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Jeffy123-zhu_logspecter&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=Jeffy123-zhu_logspecter)
-[![BlackArch Linux](https://img.shields.io/badge/BlackArch%20Linux-official-1793D1?style=flat-square&logo=archlinux&logoColor=white)](https://github.com/BlackArch/blackarch/tree/master/packages/logspecter)
-[![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-active-0F766E?style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=logspecter)
-[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-LogSpecter%20Action-7C3AED?style=flat-square&logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/logspecter-secret-scan)
-[![PyPI version](https://img.shields.io/pypi/v/logspecter.svg?style=flat-square&color=0284C7)](https://pypi.org/project/logspecter/)
-[![Python Version](https://img.shields.io/pypi/pyversions/logspecter.svg?style=flat-square)](https://pypi.org/project/logspecter/)
-[![CI Status](https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Jeffy123-zhu/logspecter/actions)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25640660.svg)](https://doi.org/10.5281/zenodo.25640660)
 [![License](https://img.shields.io/badge/license-Apache--2.0-059669?style=flat-square)](https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE)
 
 <br/>
@@ -385,6 +383,17 @@ flowchart LR
 | **灰盒 AST 与回归闭环** | `greybox_route_anchor`, `business_logic_graph`, `finding_regression_diff`, `sarif_har_importer`, `playbook_memory` | Python AST 跨文件路由与中间件鉴权定位、协议行为驱动业务流图谱、`NEW/PERSISTENT/RESOLVED/REGRESSED` 回归对比、SARIF 2.1.0 / HAR 导入与脱敏经验记忆库。 |
 | **治理、成本与可视化** | `EngagementPolicy`, `EvidenceStep` Critic, `autopilot.py` | 作用域强拦截、写操作人工审批、前缀稳定 Prompt 缓存、实时缓存命中/路由监控、Token 预算与停滞双刹车。 |
 
+## 分发与验证
+
+以下为分发渠道与社区认可信息，与顶部的工程质量徽章分开列出：
+
+[![PyPI Downloads](https://img.shields.io/pepy/dt/logspecter?style=flat-square&color=4F46E5)](https://pepy.tech/project/logspecter)
+[![BlackArch Linux](https://img.shields.io/badge/BlackArch%20Linux-official-1793D1?style=flat-square&logo=archlinux&logoColor=white)](https://github.com/BlackArch/blackarch/tree/master/packages/logspecter)
+[![Official MCP Registry](https://img.shields.io/badge/MCP%20Registry-active-0F766E?style=flat-square)](https://registry.modelcontextprotocol.io/v0/servers?search=logspecter)
+[![Glama MCP Rated A](https://img.shields.io/badge/Glama%20MCP-rated%20A-16A34A?style=flat-square)](https://glama.ai/mcp/servers/Jeffy123-zhu/logspecter)
+[![GitHub Marketplace](https://img.shields.io/badge/GitHub%20Marketplace-LogSpecter%20Action-7C3AED?style=flat-square&logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/logspecter-secret-scan)
+[![SLSA Level 3 Provenance](https://img.shields.io/badge/SLSA-Level%203-2563EB?style=flat-square)](https://github.com/Jeffy123-zhu/logspecter/attestations)
+
 ## 安全
 
 报告默认脱敏：只输出掩码值与真实长度，除非显式指定 `--show-secrets`。基线文件只存指纹。
@@ -399,7 +408,7 @@ flowchart LR
 
 ```bash
 pip install -e ".[dev]"
-pytest              # 360 个测试
+pytest              # 完整单元、集成与 fuzz 测试
 ruff check .
 logspecter selftest
 ```

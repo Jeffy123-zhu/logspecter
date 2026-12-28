@@ -7,18 +7,12 @@
 Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQL` engine, and post-leak blast-radius analyzer. The core scanner is 100% offline, with zero outbound calls.
 
 <p>
-  <a href="https://pepy.tech/project/logspecter"><img src="https://img.shields.io/pepy/dt/logspecter?style=flat-square&color=4F46E5" alt="PyPI Downloads"></a>
   <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/v/logspecter.svg?style=flat-square&color=0284C7" alt="PyPI version"></a>
-  <a href="https://github.com/BlackArch/blackarch/tree/master/packages/logspecter"><img src="https://img.shields.io/badge/BlackArch%20Linux-official-1793D1?style=flat-square&logo=archlinux&logoColor=white" alt="BlackArch Linux"></a>
-  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=logspecter"><img src="https://img.shields.io/badge/MCP%20Registry-active-0F766E?style=flat-square" alt="Official MCP Registry"></a>
-  <a href="https://glama.ai/mcp/servers/Jeffy123-zhu/logspecter"><img src="https://img.shields.io/badge/Glama%20MCP-rated%20A-16A34A?style=flat-square" alt="Glama MCP Rated A"></a>
-  <a href="https://github.com/marketplace/actions/logspecter-secret-scan"><img src="https://img.shields.io/badge/GitHub%20Marketplace-LogSpecter%20Action-7C3AED?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Marketplace"></a>
-  <br/>
-  <a href="https://github.com/Jeffy123-zhu/logspecter/attestations"><img src="https://img.shields.io/badge/SLSA-Level%203-2563EB?style=flat-square" alt="SLSA Level 3 Provenance"></a>
+  <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/pyversions/logspecter.svg?style=flat-square" alt="Python versions"></a>
+  <a href="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml"><img src="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Status"></a>
   <a href="https://www.bestpractices.dev/projects/14441"><img src="https://www.bestpractices.dev/projects/14441/badge" alt="OpenSSF Best Practices"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Jeffy123-zhu/logspecter"><img src="https://api.scorecard.dev/projects/github.com/Jeffy123-zhu/logspecter/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://sonarcloud.io/summary/new_code?id=Jeffy123-zhu_logspecter"><img src="https://sonarcloud.io/api/project_badges/measure?project=Jeffy123-zhu_logspecter&metric=alert_status" alt="Quality Gate Status"></a>
-  <a href="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml"><img src="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Status"></a>
   <a href="https://doi.org/10.5281/zenodo.25640660"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25640660.svg" alt="DOI 10.5281/zenodo.25640660"></a>
   <a href="https://github.com/Jeffy123-zhu/logspecter/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-059669?style=flat-square" alt="License"></a>
 </p>
@@ -47,45 +41,6 @@ Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQ
 <sub><b>Real UI. No concept art.</b> Captured from the live LogSpecter v1.2.4 workbench and themed for GitHub Dark &amp; Light.<br/>Demo screens use an isolated workspace with synthetic logs and fictional project names — no customer data.</sub>
 
 </div>
-
----
-
-## Highlights
-
-| Pillar | What you get out of the box |
-| :--- | :--- |
-| **AI / MCP Secret Shield (`logspecter mcp`)** | Offline stdio MCP server (Official MCP Registry, Glama Grade A) for Claude Code, Cursor & Antigravity — scan and redact logs locally before secrets ever reach an LLM. |
-| **Flat-Memory Streaming + Anti-OOM** | Line-aligned `mmap` / buffered chunks, bounded worker queues (~35 MiB RSS whether scanning 256 MiB or 30 GiB), giant-line caps, and zip-bomb ratio circuit breakers for `.gz` / `.bz2` / `.xz`. |
-| **Zero-Noise Detection + ReDoS AST Guard** | Occurrence-driven `ScreenTree` prefilter, per-rule Shannon entropy + charset coverage + base64 decode-back + linguistic checks, plus static regex AST ReDoS auditing (`rules validate --strict-redos`). |
-| **Cloud-Native Schema Context** | Rust-backed `orjson` parsing with recursive nested-JSON expansion for **AWS CloudTrail**, **GCP Cloud Logging**, **Kubernetes Audit**, **Azure Activity Log**, **ECS**, and **Logback / Log4j2 MDC**. |
-| **SpecterQL (`logspecter query`)** | Hand-written, zero-dependency Lexer / Parser / AST / Streaming Evaluator with severity-aware comparisons, built-in functions, regex ReDoS guards, and a 660+ input fuzz-tested parser. |
-| **Cross-Log Blast-Radius (`logspecter blast-radius`)** | Correlates leaked credentials against downstream **AWS CloudTrail**, **Kubernetes Audit**, **GCP Cloud Logging**, and **Azure Activity Log** events (`accessKeyId`, `actor`, `source_ip`) over a time window with deterministic 0–100 risk grading and evidence chains. |
-| **Plugin SDK v1 & Enterprise SARIF 2.1.0** | `Protocol`-based `RuleProvider`, `SchemaExtractor`, `Validator`, and `Exporter` plugins (`entry_points` / `--plugin`) + GitHub Code Scanning SARIF (`security-severity`, `partialFingerprints`, `relatedLocations`). |
-
----
-
-## Benchmarks
-
-<div align="center">
-  <img src="docs/assets/benchmark.svg" alt="LogSpecter vs TruffleHog Benchmark" width="880">
-</div>
-
-<br/>
-
-Reproducible 4-way head-to-head harness (`bench/compare_scanners.py --seed 2026`, comparing **LogSpecter**, **Gitleaks**, **TruffleHog**, and **detect-secrets** on 48 planted secrets across 4 log formats + 40 hard negatives + ReDoS trap lines; tools not in `PATH` are auto-marked `skipped`):
-
-| Tool | Version | Time (s) | Peak RSS (MiB) | TP / FP / FN | Precision | Recall | F1 | ReDoS Trap (ms) |
-| :--- | :--- | ---: | ---: | :---: | ---: | ---: | ---: | ---: |
-| **LogSpecter** | `1.2.2` | **0.122** | **32.2** | **48 / 0 / 0** | **1.000** | **1.000** | **1.000** | **37.0** |
-| TruffleHog | `3.100.1` | 1.081 | — | 24 / 0 / 24 | 1.000 | 0.500 | 0.667 | — |
-
-Flat-memory scaling on large synthetic CloudTrail + application logs (`logspecter benchmark --size 1GB -j 8`, 8 cores / CPython 3.13):
-
-| Corpus Size | Workers | Wall Time | Throughput | Main RSS | Peak Worker RSS |
-| :--- | :---: | ---: | ---: | ---: | ---: |
-| `256 MiB` | `1` | `20.7 s` | `12.4 MiB/s` | `45 MiB` | — |
-| `256 MiB` | `8` | `5.1 s` | `49.9 MiB/s` | `42 MiB` | `34 MiB` |
-| `1 GiB` | `8` | `18.6 s` | `55.0 MiB/s` | `43 MiB` | `35 MiB` |
 
 ---
 
@@ -120,6 +75,47 @@ logspecter redact ./logs/*.log --output-dir ./sanitized --min-severity high
 Exit codes: `0` clean · `1` findings at or above `--fail-on` (default `high`) · `2` invalid input or rule error.
 
 ---
+
+## Highlights
+
+| Pillar | What you get out of the box |
+| :--- | :--- |
+| **AI / MCP Secret Shield (`logspecter mcp`)** | Offline stdio MCP server (Official MCP Registry, Glama Grade A) for Claude Code, Cursor & Antigravity — scan and redact logs locally before secrets ever reach an LLM. |
+| **Flat-Memory Streaming + Anti-OOM** | Line-aligned `mmap` / buffered chunks, bounded worker queues (~35 MiB RSS whether scanning 256 MiB or 30 GiB), giant-line caps, and zip-bomb ratio circuit breakers for `.gz` / `.bz2` / `.xz`. |
+| **Zero-Noise Detection + ReDoS AST Guard** | Occurrence-driven `ScreenTree` prefilter, per-rule Shannon entropy + charset coverage + base64 decode-back + linguistic checks, plus static regex AST ReDoS auditing (`rules validate --strict-redos`). |
+| **Cloud-Native Schema Context** | Rust-backed `orjson` parsing with recursive nested-JSON expansion for **AWS CloudTrail**, **GCP Cloud Logging**, **Kubernetes Audit**, **Azure Activity Log**, **ECS**, and **Logback / Log4j2 MDC**. |
+| **SpecterQL (`logspecter query`)** | Hand-written, zero-dependency Lexer / Parser / AST / Streaming Evaluator with severity-aware comparisons, built-in functions, regex ReDoS guards, and a 660+ input fuzz-tested parser. |
+| **Cross-Log Blast-Radius (`logspecter blast-radius`)** | Correlates leaked credentials against downstream **AWS CloudTrail**, **Kubernetes Audit**, **GCP Cloud Logging**, and **Azure Activity Log** events (`accessKeyId`, `actor`, `source_ip`) over a time window with deterministic 0–100 risk grading and evidence chains. |
+| **Plugin SDK v1 & Enterprise SARIF 2.1.0** | `Protocol`-based `RuleProvider`, `SchemaExtractor`, `Validator`, and `Exporter` plugins (`entry_points` / `--plugin`) + GitHub Code Scanning SARIF (`security-severity`, `partialFingerprints`, `relatedLocations`). |
+
+---
+
+## Benchmarks
+
+<div align="center">
+  <img src="docs/assets/benchmark.svg" alt="LogSpecter vs TruffleHog Benchmark" width="880">
+</div>
+
+<br/>
+
+Reproducible 4-way head-to-head harness (`bench/compare_scanners.py --seed 2026`, comparing **LogSpecter**, **Gitleaks**, **TruffleHog**, and **detect-secrets** on 48 planted secrets across 4 log formats + 40 hard negatives + ReDoS trap lines; tools not in `PATH` are auto-marked `skipped`).
+
+Latest local run: **2026-12-27**, Windows x64, CPython 3.12.10, `--seed 2026`. Gitleaks and detect-secrets were not installed on the benchmark host, so their rows are reported as `skipped` rather than estimated:
+
+| Tool | Version | Status | Time (s) | Peak RSS (MiB) | TP / FP / FN | Precision | Recall | F1 | ReDoS Trap (ms) |
+| :--- | :--- | :--- | ---: | ---: | :---: | ---: | ---: | ---: | ---: |
+| **LogSpecter** | `1.2.4` | ok | **0.124** | **32.4** | **48 / 0 / 0** | **1.000** | **1.000** | **1.000** | **39.3** |
+| TruffleHog | `3.100.1` | ok | 1.076 | — | 24 / 0 / 24 | 1.000 | 0.500 | 0.667 | — |
+| Gitleaks | — | skipped (not on PATH) | — | — | — | — | — | — | — |
+| detect-secrets | — | skipped (not on PATH) | — | — | — | — | — | — | — |
+
+Flat-memory scaling on large synthetic CloudTrail + application logs (`logspecter benchmark --size 1GB -j 8`, 8 cores / CPython 3.13):
+
+| Corpus Size | Workers | Wall Time | Throughput | Main RSS | Peak Worker RSS |
+| :--- | :---: | ---: | ---: | ---: | ---: |
+| `256 MiB` | `1` | `20.7 s` | `12.4 MiB/s` | `45 MiB` | — |
+| `256 MiB` | `8` | `5.1 s` | `49.9 MiB/s` | `42 MiB` | `34 MiB` |
+| `1 GiB` | `8` | `18.6 s` | `55.0 MiB/s` | `43 MiB` | `35 MiB` |
 
 ## SpecterQL
 
@@ -176,7 +172,7 @@ logspecter scan ./logs --plugin ./my_plugin.py -f my-custom-format
 
 ## MCP Server (AI Agents)
 
-Run LogSpecter as a zero-dependency, offline **stdio MCP server** (`logspecter mcp`) so **Claude Code**, **Cursor**, or **Antigravity** can scan logs, redact transcripts before sending to LLMs, run SpecterQL, and analyze blast radius locally:
+Run LogSpecter as an offline **stdio MCP server** (`logspecter mcp`; no platform extras or outbound calls required) so **Claude Code**, **Cursor**, or **Antigravity** can scan logs, redact transcripts before sending to LLMs, run SpecterQL, and analyze blast radius locally:
 
 ```json
 {
@@ -398,6 +394,21 @@ flowchart LR
 
 ---
 
+## Distribution &amp; provenance
+
+LogSpecter is also distributed or recognized through these channels. These are informational badges, kept separate from the health signals at the top of this README:
+
+<p>
+  <a href="https://pepy.tech/project/logspecter"><img src="https://img.shields.io/pepy/dt/logspecter?style=flat-square&color=4F46E5" alt="PyPI Downloads"></a>
+  <a href="https://github.com/BlackArch/blackarch/tree/master/packages/logspecter"><img src="https://img.shields.io/badge/BlackArch%20Linux-official-1793D1?style=flat-square&logo=archlinux&logoColor=white" alt="BlackArch Linux"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=logspecter"><img src="https://img.shields.io/badge/MCP%20Registry-active-0F766E?style=flat-square" alt="Official MCP Registry"></a>
+  <a href="https://glama.ai/mcp/servers/Jeffy123-zhu/logspecter"><img src="https://img.shields.io/badge/Glama%20MCP-rated%20A-16A34A?style=flat-square" alt="Glama MCP Rated A"></a>
+  <a href="https://github.com/marketplace/actions/logspecter-secret-scan"><img src="https://img.shields.io/badge/GitHub%20Marketplace-LogSpecter%20Action-7C3AED?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Marketplace"></a>
+  <a href="https://github.com/Jeffy123-zhu/logspecter/attestations"><img src="https://img.shields.io/badge/SLSA-Level%203-2563EB?style=flat-square" alt="SLSA Level 3 Provenance"></a>
+</p>
+
+---
+
 ## Security
 
 > [!IMPORTANT]
@@ -411,7 +422,7 @@ To report a security vulnerability, please open a private GitHub Security Adviso
 
 ```bash
 pip install -e ".[dev]"
-pytest -q                                        # 500+ unit, integration & fuzz tests
+pytest -q                                        # full unit, integration & fuzz test suite
 ruff check . && ruff format --check .            # zero-warning lint & formatting
 logspecter selftest                              # recall & zero-false-positive self-test
 python bench/compare_scanners.py --seed 2026     # reproducible comparison benchmark
