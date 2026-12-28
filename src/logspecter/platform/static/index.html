@@ -654,6 +654,12 @@
     .chat-tool-chip.ok { border-color: rgba(22, 163, 74, 0.35); color: var(--ok); background: var(--ok-bg); }
     .chat-tool-chip.err { border-color: rgba(220, 38, 38, 0.35); color: var(--danger); background: var(--danger-bg); }
     .chat-tool-chip.run { border-color: rgba(180, 83, 9, 0.35); color: var(--warn); background: var(--warn-bg); }
+    /* Quiet tool traces: hidden during execution and collapsed by default in history.
+       A pending write approval is the only thing allowed to surface on its own. */
+    .chat-tool-group.is-quiet { display: none; }
+    .chat-tool-group.is-quiet.is-revealed,
+    .chat-tool-group.is-quiet.needs-attention { display: flex; }
+    .msg-tool-toggle-btn[aria-expanded="true"] { color: var(--text); }
 
     /* Tools Tabs & Execution Log */
     .tools-tabs {
@@ -2829,6 +2835,7 @@ function buildApprovalCardHtml(a, engagementId) {
 function _setApprovalCardDone(card, text, ok) {
   if (!card) return;
   card.classList.add('done');
+  syncToolGroupAttention(card.closest('.chat-tool-group'));
   card.querySelectorAll('button').forEach(b => { b.disabled = true; });
   const stateEl = card.querySelector('.wa-state');
   if (stateEl) {
@@ -3031,11 +3038,15 @@ function extractNextActions(rawText, streaming = false) {
   return { cleanText: cleanText.trimEnd(), actions };
 }
 
-function buildAssistantCardHtml(content, ts, route = '') {
+function buildAssistantCardHtml(content, ts, route = '', toolGroupId = '', toolCount = 0) {
   const { cleanText, actions } = extractNextActions(content || '', false);
   const copyKey = registerCopyPayload(cleanText || content || '');
   const r = String(route || '').toUpperCase();
   const routeHtml = r ? `<span class="route-badge ${routeBadgeClass(r)}">${esc(r)}</span>` : '';
+  const nTools = Number(toolCount || 0);
+  const toolToggleHtml = toolGroupId && nTools
+    ? `<button type="button" class="msg-copy-btn msg-tool-toggle-btn" data-tool-count="${nTools}" aria-expanded="false" onclick="toggleToolGroupVisibility('${esc(toolGroupId)}', this)">${state.lang === 'zh' ? `工具调用 · ${nTools}` : `Tool calls · ${nTools}`}</button>`
+    : '';
   const actionsHtml = actions.length
     ? `<div class="msg-next-actions">${actions.map(a => {
         const key = registerNextActionPrompt(a.prompt);
@@ -3052,6 +3063,7 @@ function buildAssistantCardHtml(content, ts, route = '') {
         <span class="msg-time">${esc(ts)}</span>
         ${routeHtml}
         <button type="button" class="msg-copy-btn" onclick="copyByKey('${copyKey}', this)">Copy</button>
+        ${toolToggleHtml}
       </div>
     </div>
   `;
@@ -3282,6 +3294,28 @@ function toggleToolGroupAll(groupId) {
   const cards = Array.from(grp.querySelectorAll('.tool-exec-card'));
   const shouldOpen = cards.some(c => !c.classList.contains('open'));
   cards.forEach(c => c.classList.toggle('open', shouldOpen));
+}
+
+function syncToolGroupAttention(grp) {
+  if (!grp || !grp.classList.contains('is-quiet')) return;
+  grp.classList.toggle('needs-attention', !!grp.querySelector('.write-approval-card:not(.done)'));
+}
+
+function toggleToolGroupVisibility(groupId, btn) {
+  const grp = document.getElementById(groupId);
+  if (!grp) return;
+  const reveal = !grp.classList.contains('is-revealed');
+  grp.classList.toggle('is-revealed', reveal);
+  if (btn) {
+    const count = Number(btn.dataset.toolCount || 0);
+    btn.setAttribute('aria-expanded', reveal ? 'true' : 'false');
+    if (state.lang === 'zh') {
+      btn.textContent = reveal ? `收起工具 · ${count}` : `工具调用 · ${count}`;
+    } else {
+      btn.textContent = reveal ? `Hide tools · ${count}` : `Tool calls · ${count}`;
+    }
+  }
+  if (reveal) grp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // ── Declarative agent progress plan (update_plan) ───────────────────────────
@@ -3564,6 +3598,7 @@ function renderMessages() {
   const chunks = [];
   let i = 0;
   let groupSeq = 0;
+  let lastToolGroup = null;
   while (i < state.messages.length) {
     if (i === planAnchor) {
       chunks.push('<section id="chatPlanPanel" class="chat-plan-panel" aria-live="polite" hidden></section>');
@@ -3583,18 +3618,23 @@ function renderMessages() {
       const groupId = `toolGroup-${++groupSeq}`;
       const summaryHtml = buildToolGroupSummaryHtml(batch.map(b => b.msg), groupId);
       const cardsHtml = batch.map(b => buildToolCardHtml(b.msg, `toolCard-${b.idx}`)).join('');
-      chunks.push(`<div class="chat-tool-group" id="${esc(groupId)}">${summaryHtml}${cardsHtml}</div>`);
+      chunks.push(`<div class="chat-tool-group is-quiet" id="${esc(groupId)}">${summaryHtml}${cardsHtml}</div>`);
+      lastToolGroup = { id: groupId, count: batch.length };
       continue;
     }
     const ts = (m.created_at || '').slice(5, 16).replace('T', ' ');
     if (m.role === 'user') {
       chunks.push(buildUserBubbleHtml(m.content, ts));
+      lastToolGroup = null;
     } else {
-      chunks.push(buildAssistantCardHtml(m.content, ts, m.route || ''));
+      const group = lastToolGroup || { id: '', count: 0 };
+      chunks.push(buildAssistantCardHtml(m.content, ts, m.route || '', group.id, group.count));
+      lastToolGroup = null;
     }
     i++;
   }
   inner.innerHTML = chunks.join('');
+  inner.querySelectorAll('.chat-tool-group.is-quiet').forEach(syncToolGroupAttention);
   renderPlanPanel();
   scrollChatToBottom(true);
 }
@@ -3767,11 +3807,17 @@ async function sendChatMessage(opts = {}) {
     inner.insertBefore(liveAssistWrap, statusBar);
   };
 
-  const finalizeLiveAssistant = (finalContent, tsStr, routeStr) => {
+  const finalizeLiveAssistant = (finalContent, tsStr, routeStr, toolGroupId = '', toolCount = 0) => {
     if (!liveAssistWrap) return;
     if (renderRaf) { cancelAnimationFrame(renderRaf); renderRaf = null; }
     const holder = document.createElement('div');
-    holder.innerHTML = buildAssistantCardHtml(finalContent, tsStr || nowStr, routeStr || liveAssistRoute);
+    holder.innerHTML = buildAssistantCardHtml(
+      finalContent,
+      tsStr || nowStr,
+      routeStr || liveAssistRoute,
+      toolGroupId,
+      toolCount,
+    );
     liveAssistWrap.replaceWith(holder.firstElementChild);
     liveAssistWrap = null;
     liveAssistText = '';
@@ -3841,12 +3887,18 @@ async function sendChatMessage(opts = {}) {
       } else if (ev.type === 'tool_start') {
         if (ev.tool_name === 'update_plan') return;
         if (liveAssistWrap && liveAssistText.trim()) {
-          finalizeLiveAssistant(liveAssistText, nowStr, liveAssistRoute);
+          finalizeLiveAssistant(
+            liveAssistText,
+            nowStr,
+            liveAssistRoute,
+            liveToolGroup ? liveToolGroupId : '',
+            liveToolGroup ? liveToolGroupItems.length : 0,
+          );
         }
         if (!liveToolGroup) {
           liveToolGroupId = `liveToolGroup-${Date.now()}-${++liveGroupSeq}`;
           liveToolGroup = document.createElement('div');
-          liveToolGroup.className = 'chat-tool-group';
+          liveToolGroup.className = 'chat-tool-group is-quiet';
           liveToolGroup.id = liveToolGroupId;
           liveToolGroupItems = [];
           inner.insertBefore(liveToolGroup, statusBar);
@@ -3891,6 +3943,7 @@ async function sendChatMessage(opts = {}) {
             if (wasOpen) newCard.classList.add('open');
             oldCard.replaceWith(newCard);
           }
+          syncToolGroupAttention(liveToolGroup);
         }
         refreshPendingApprovals().catch(() => {});
         scrollChatToBottom(false);
@@ -3922,10 +3975,22 @@ async function sendChatMessage(opts = {}) {
           state.messages.push(msg);
           const ts = (msg.created_at || '').slice(5, 16).replace('T', ' ');
           if (liveAssistWrap) {
-            finalizeLiveAssistant(msg.content, ts, msg.route || liveAssistRoute);
+            finalizeLiveAssistant(
+              msg.content,
+              ts,
+              msg.route || liveAssistRoute,
+              liveToolGroup ? liveToolGroupId : '',
+              liveToolGroup ? liveToolGroupItems.length : 0,
+            );
           } else {
             const tmp = document.createElement('div');
-            tmp.innerHTML = buildAssistantCardHtml(msg.content, ts, msg.route || liveAssistRoute);
+            tmp.innerHTML = buildAssistantCardHtml(
+              msg.content,
+              ts,
+              msg.route || liveAssistRoute,
+              liveToolGroup ? liveToolGroupId : '',
+              liveToolGroup ? liveToolGroupItems.length : 0,
+            );
             inner.insertBefore(tmp.firstElementChild, statusBar);
           }
           scrollChatToBottom(false);
@@ -3974,9 +4039,17 @@ async function sendChatMessage(opts = {}) {
     }
   } catch (err) {
     clearSseWatchdog();
+    const currentToolGroupId = liveToolGroup ? liveToolGroupId : '';
+    const currentToolCount = liveToolGroup ? liveToolGroupItems.length : 0;
     if (err.name === 'AbortError' && sseTimedOut) {
       if (liveAssistWrap) {
-        finalizeLiveAssistant(`${liveAssistText}\n\n*(连接超时中断)*`, nowStr, liveAssistRoute);
+        finalizeLiveAssistant(
+          `${liveAssistText}\n\n*(连接超时中断)*`,
+          nowStr,
+          liveAssistRoute,
+          currentToolGroupId,
+          currentToolCount,
+        );
       }
       activeToolTimers.forEach((_info, domId) => {
         const card = document.getElementById(domId);
@@ -3991,11 +4064,19 @@ async function sendChatMessage(opts = {}) {
         '**连接中断**：超过 120 秒未收到服务端事件（含心跳），已自动断开并释放输入框，请直接重试。',
         nowStr,
         'TIMEOUT',
+        currentToolGroupId,
+        currentToolCount,
       );
       inner.insertBefore(tmp.firstElementChild, statusBar);
     } else if (err.name === 'AbortError') {
       if (liveAssistWrap) {
-        finalizeLiveAssistant(`${liveAssistText}\n\n*(已停止生成)*`, nowStr, liveAssistRoute);
+        finalizeLiveAssistant(
+          `${liveAssistText}\n\n*(已停止生成)*`,
+          nowStr,
+          liveAssistRoute,
+          currentToolGroupId,
+          currentToolCount,
+        );
       }
       setTimeout(() => {
         if (state.activeConvId === convId) {
@@ -4005,7 +4086,13 @@ async function sendChatMessage(opts = {}) {
       }, 250);
     } else {
       const tmp = document.createElement('div');
-      tmp.innerHTML = buildAssistantCardHtml(`**请求失败**: \`${err.message}\``, nowStr, 'ERROR');
+      tmp.innerHTML = buildAssistantCardHtml(
+        `**请求失败**: \`${err.message}\``,
+        nowStr,
+        'ERROR',
+        currentToolGroupId,
+        currentToolCount,
+      );
       inner.insertBefore(tmp.firstElementChild, statusBar);
     }
   } finally {

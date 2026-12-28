@@ -266,6 +266,39 @@ def test_plan_is_inline_borderless_and_uses_original_theme_tokens() -> None:
     assert "state.planCollapsed = !state.planCollapsed" in html
 
 
+def test_tool_trace_is_quiet_by_default_and_reveals_on_demand() -> None:
+    path = (
+        Path(__file__).resolve().parents[1]
+        / "src"
+        / "logspecter"
+        / "platform"
+        / "static"
+        / "index.html"
+    )
+    html = path.read_text(encoding="utf-8")
+    for marker in (
+        ".chat-tool-group.is-quiet { display: none; }",
+        ".chat-tool-group.is-quiet.is-revealed,",
+        ".chat-tool-group.is-quiet.needs-attention { display: flex; }",
+        "function syncToolGroupAttention(grp)",
+        "function toggleToolGroupVisibility(groupId, btn)",
+        "grp.classList.toggle('needs-attention', !!grp.querySelector('.write-approval-card:not(.done)'))",
+        'class="chat-tool-group is-quiet" id="${esc(groupId)}"',
+        "lastToolGroup = { id: groupId, count: batch.length };",
+        "inner.querySelectorAll('.chat-tool-group.is-quiet').forEach(syncToolGroupAttention);",
+        "liveToolGroup.className = 'chat-tool-group is-quiet';",
+        "syncToolGroupAttention(liveToolGroup);",
+        "syncToolGroupAttention(card.closest('.chat-tool-group'));",
+        'data-tool-count="${nTools}" aria-expanded="false"',
+        "toolGroupId = '', toolCount = 0",
+        "liveToolGroup ? liveToolGroupId : ''",
+        "liveToolGroup ? liveToolGroupItems.length : 0",
+        "if (reveal) grp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });",
+    ):
+        assert marker in html, marker
+    assert "liveToolGroup.className = 'chat-tool-group';" not in html
+
+
 class _FakePlanLLM:
     enabled = True
     model = "fake-plan-model"
