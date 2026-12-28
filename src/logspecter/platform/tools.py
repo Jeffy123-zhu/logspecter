@@ -43,6 +43,14 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from logspecter import engine, ingest
 from logspecter.platform.db import PlatformDB
+from logspecter.platform.plan_state import (
+    PLAN_MAX_STEPS,
+    PLAN_MAX_TITLE_CHARS,
+    PLAN_STATUSES,
+    PLAN_TOOL_NAME,
+    plan_counts,
+    validate_plan_snapshot,
+)
 from logspecter.platform.policy import (
     asset_policy_blocked,
     blocked_result,
@@ -70,6 +78,7 @@ _TOOL_LOGGER = logging.getLogger("logspecter.platform.tools")
 
 _DB_ORCHESTRATION_TOOLS: frozenset[str] = frozenset(
     {
+        "update_plan",
         "list_tasks",
         "spawn_task",
         "create_assessment_task",
@@ -92,6 +101,7 @@ _DB_ORCHESTRATION_TOOLS: frozenset[str] = frozenset(
 )
 
 DEFAULT_TOOL_HARD_TIMEOUTS: dict[str, float] = {
+    "update_plan": 5.0,
     "list_tasks": 15.0,
     "spawn_task": 15.0,
     "create_assessment_task": 15.0,
@@ -2801,7 +2811,97 @@ class ListAssetsTool(BaseTool):
         }
 
 
+class UpdatePlanTool(BaseTool):
+    """Internal, side-effect-free progress plan for the current conversation.
+
+    The chat host persists the returned result as a normal tool message and
+    translates it into a dedicated SSE event. The tool itself performs no I/O:
+    validating one small JSON snapshot is all the "host intercept" needs to do.
+    """
+
+    name = PLAN_TOOL_NAME
+    category = "orchestration"
+    description = (
+        "Publish the CURRENT, COMPLETE progress plan for a multi-step task as one full snapshot. "
+        "Call it for substantive work that needs about 3-8 verifiable steps; do NOT call it for "
+        "simple Q&A, a single lookup, or a trivial one-tool reply. Every call REPLACES the whole "
+        "previous plan (never send deltas or indices). Re-send all steps whenever one starts, "
+        "completes, fails, or is skipped, or when re-planning changes the list. Keep exactly one "
+        "step in_progress while actively working when possible. Emit update_plan together with "
+        "the real work tool call(s) in the same assistant message so progress is shown without "
+        "an extra model round; do not call it alone just to report that you are still working. "
+        "Statuses: pending (not started), in_progress (currently working), done (verified "
+        "complete), skipped (intentionally omitted), failed (attempted and failed). "
+        "Titles must be short, concrete, and verifiable."
+    )
+    description_zh = (
+        "发布当前多步任务的完整进度快照（每步含 title 与严格枚举 status）。"
+        "实质性的多步工作建议拆 3–8 步；简单问答或单次查询不要调用。"
+        "每次必须发送全部步骤并整体覆盖旧计划，不做增量修改；步骤开始/完成/失败/跳过或重规划时重发。"
+        "尽量与真正执行工作的工具调用放在同一条 assistant tool_calls 中，不要只为说“仍在工作”单独调用。"
+        "状态仅允许：pending、in_progress、done、skipped、failed。"
+    )
+    parameters: ClassVar[dict[str, Any]] = {
+        "type": "object",
+        "properties": {
+            "steps": {
+                "type": "array",
+                "description": (
+                    "The complete ordered plan. REPLACES the previous snapshot; send every step "
+                    "on every update."
+                ),
+                "minItems": 1,
+                "maxItems": PLAN_MAX_STEPS,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": PLAN_MAX_TITLE_CHARS,
+                            "description": "Short, concrete, verifiable step label.",
+                        },
+                        "status": {
+                            "type": "string",
+                            "enum": list(PLAN_STATUSES),
+                            "description": "Strict lifecycle state for this step.",
+                        },
+                    },
+                    "required": ["title", "status"],
+                    "additionalProperties": False,
+                },
+            }
+        },
+        "required": ["steps"],
+        "additionalProperties": False,
+    }
+
+    def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        plan, errors = validate_plan_snapshot(args)
+        if errors or plan is None:
+            return {
+                "status": "error",
+                "tool": self.name,
+                "error_code": "invalid_plan",
+                "error": "Invalid progress plan snapshot: " + "; ".join(errors),
+                "errors": errors,
+                "hint": (
+                    "Resend the complete list. Each step needs only title and status; status must "
+                    f"be one of {list(PLAN_STATUSES)}; at most {PLAN_MAX_STEPS} steps."
+                ),
+            }
+        steps = plan["steps"]
+        return {
+            "status": "success",
+            "tool": self.name,
+            "steps": steps,
+            "counts": plan_counts(steps),
+            "replaced": True,
+        }
+
+
 CORE_TOOL_CLASSES: tuple[type[BaseTool], ...] = (
+    UpdatePlanTool,
     ListTasksTool,
     SpawnTaskTool,
     CreateAssessmentTaskTool,

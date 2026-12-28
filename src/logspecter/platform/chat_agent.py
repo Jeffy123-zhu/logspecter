@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 from logspecter.platform.db import PlatformDB
 from logspecter.platform.llm_client import LLMClient, _estimate_tokens
+from logspecter.platform.plan_state import PLAN_TOOL_NAME
 from logspecter.platform.sanitizer import redact_secrets_in_text
 from logspecter.platform.tools import (
     ToolRunner,
@@ -83,6 +84,7 @@ _BUILTIN_PLUGIN_NAMES = {
 }
 
 _READONLY_OR_TASK_TOOLS = {
+    "update_plan",
     "list_tasks",
     "list_findings",
     "update_finding_verdict",
@@ -145,6 +147,7 @@ _TOOL_ENGINE_MAP = {
 _TOOL_STAGE_GROUPS: dict[str, frozenset[str]] = {
     "core": frozenset(
         {
+            "update_plan",
             "list_tasks",
             "spawn_task",
             "spawn_multi_agent_audit",
@@ -509,6 +512,13 @@ _COMPACT_EXECUTION_DISCIPLINE = """### Execution discipline (cost + accuracy)
 - Do not stop early when the verification chain is incomplete and a suitable tool is available. If the tool you need belongs to another stage, finish what this stage can establish and state the exact next stage/tool for the operator.
 - Keep replies crisp, factual and grounded in actual tool output; no invented data.
 """
+
+_PROGRESS_PLAN_PROMPT = """### Visible task progress (`update_plan`)
+- Use `update_plan` for substantive multi-step work that benefits from about 3-8 verifiable steps. Do NOT use it for simple Q&A, a single lookup, a tiny edit, or a trivial one-tool reply.
+- Every call publishes the CURRENT, COMPLETE progress plan as a full snapshot of `steps` (each `{title, status}`). It REPLACES the previous plan wholesale — never send deltas, indices, or "one updated step". Re-send all steps whenever one starts, completes, fails, or is skipped, or whenever re-planning changes the list.
+- Status is a strict enum: `pending` (not started), `in_progress` (actively working now), `done` (verified complete), `skipped` (intentionally omitted), `failed` (attempted and failed). Keep at most one step `in_progress` while working. Titles should be short, concrete and verifiable.
+- Batch it: whenever progress changes, emit `update_plan` in the SAME assistant tool-call round as the real work tool call(s), so the UI updates without an extra model round. Do not call it alone merely to say you are still working.
+- The UI renders this plan as a dedicated panel; keep your prose focused on results and do not repeat the entire checklist in text."""
 
 
 class ChatAgent:
@@ -909,6 +919,7 @@ class ChatAgent:
         conversation_id: str,
         engagement_id: str = "",
         timeout_seconds: float | None = None,
+        record_execution: bool = True,
     ) -> tuple[dict[str, Any], int]:
         started = time.perf_counter()
         if timeout_seconds is not None:
@@ -926,6 +937,7 @@ class ChatAgent:
                     engagement_id=engagement_id,
                     source="chat",
                     timeout_seconds=hard_timeout,
+                    record_execution=record_execution,
                 ),
                 timeout=hard_timeout + 2.0,
             )
@@ -1508,6 +1520,10 @@ class ChatAgent:
         self, conversation_id: str, name: str, args: dict[str, Any], result: dict[str, Any]
     ) -> None:
         """Remember successful read-only queries; any other tool invalidates them."""
+        if name == PLAN_TOOL_NAME:
+            # A UI progress snapshot changes no assessment state, so it must not
+            # invalidate cached read-only query results.
+            return
         if name not in _DEDUPE_READONLY_TOOLS:
             self._readonly_cache[conversation_id] = {}
             return
@@ -2011,14 +2027,20 @@ class ChatAgent:
                         name = str(fn.get("name") or "")
                         parsed_args = self._parse_tool_args(fn.get("arguments"))
                         call_id = str(tc.get("id") or f"call_{name}")
+                        is_plan_update = name == PLAN_TOOL_NAME
 
-                        active_tid, bound_task, created_now = await self._ensure_task_for_tool(
-                            conversation_id, name, parsed_args, user_text
-                        )
-                        if created_now and bound_task is not None:
-                            yield {"type": "task_bound", "task": bound_task}
+                        if is_plan_update:
+                            # A UI progress snapshot never creates, binds to, or
+                            # updates an assessment task.
+                            active_tid, bound_task, created_now = "", None, False
+                        else:
+                            active_tid, bound_task, created_now = await self._ensure_task_for_tool(
+                                conversation_id, name, parsed_args, user_text
+                            )
+                            if created_now and bound_task is not None:
+                                yield {"type": "task_bound", "task": bound_task}
 
-                        if active_tid and name not in {
+                        if active_tid and not is_plan_update and name not in {
                             "create_assessment_task",
                             "update_assessment_task",
                             "spawn_task",
@@ -2031,18 +2053,19 @@ class ChatAgent:
                                 {"tool_name": name, "args": parsed_args},
                             )
 
-                        yield {
-                            "type": "tool_start",
-                            "call_id": call_id,
-                            "tool_name": name,
-                            "tool_args": parsed_args,
-                        }
-                        yield {
-                            "type": "status",
-                            "phase": "tool",
-                            "tool_name": name,
-                            "text": f"正在执行工具: {name}...",
-                        }
+                        if not is_plan_update:
+                            yield {
+                                "type": "tool_start",
+                                "call_id": call_id,
+                                "tool_name": name,
+                                "tool_args": parsed_args,
+                            }
+                            yield {
+                                "type": "status",
+                                "phase": "tool",
+                                "tool_name": name,
+                                "text": f"正在执行工具: {name}...",
+                            }
 
                         duplicate_result = self._duplicate_readonly_result(
                             conversation_id, name, parsed_args
@@ -2056,6 +2079,7 @@ class ChatAgent:
                                 parsed_args,
                                 conversation_id=conversation_id,
                                 engagement_id=active_tid,
+                                record_execution=not is_plan_update,
                             )
                             self._record_tool_cache(conversation_id, name, parsed_args, result)
                         remaining = self.max_tool_rounds - _step - 1
@@ -2085,11 +2109,19 @@ class ChatAgent:
                             )
                             if task_obj is not None:
                                 yield {"type": "task_bound", "task": task_obj}
-                        elif active_tid and not is_duplicate:
+                        elif active_tid and not is_duplicate and not is_plan_update:
                             await self._sync_tool_result_to_task(
                                 active_tid, name, parsed_args, result, duration_ms
                             )
 
+                        if is_plan_update and result.get("status") == "success":
+                            yield {
+                                "type": "plan_update",
+                                "call_id": call_id,
+                                "message": t_msg,
+                                "steps": result.get("steps", []),
+                                "counts": result.get("counts", {}),
+                            }
                         yield {
                             "type": "tool_end",
                             "call_id": call_id,
@@ -2193,10 +2225,13 @@ class ChatAgent:
             for t in self.tool_runner.registry.list_tools()
             if t.source == "plugin" and t.name not in _BUILTIN_PLUGIN_NAMES
         ]
+        base_prompt = _CHAT_SYSTEM_PROMPT
+        if self.tool_runner.registry.get(PLAN_TOOL_NAME) is not None:
+            base_prompt = f"{base_prompt}\n\n{_PROGRESS_PLAN_PROMPT}"
         if not extra_plugins:
-            return _CHAT_SYSTEM_PROMPT
+            return base_prompt
         extra_lines = "\n".join(f"- {t.name}: {t.description}" for t in extra_plugins)
-        return f"{_CHAT_SYSTEM_PROMPT}\n\nAdditional loaded extension plugins:\n{extra_lines}"
+        return f"{base_prompt}\n\nAdditional loaded extension plugins:\n{extra_lines}"
 
     async def _soft_landing(
         self,
@@ -2232,6 +2267,7 @@ class ChatAgent:
 
     _ENGINEER_TOOL_NAMES: frozenset[str] = frozenset(
         {
+            "update_plan",
             "self_upgrade_plugin",
             "list_workspace_files",
             "read_workspace_file",
@@ -2262,7 +2298,10 @@ class ChatAgent:
         )
         return any(tok in text for tok in triggers)
 
-    _MAX_TURN_TOOLS: int = 22
+    # Keep the same stage coverage after adding the universal update_plan tool
+    # (8 core tools + 15 recon tools = 23; small headroom prevents evicting a
+    # specialist tool from the sorted stage list).
+    _MAX_TURN_TOOLS: int = 24
 
     def _select_tools_for_turn(
         self, conv: dict[str, Any] | None, user_text: str
@@ -2416,6 +2455,8 @@ class ChatAgent:
                     "When the operator names a target or asks for scanning, state the next stage needed.\n"
                 )
         parts.append(_COMPACT_EXECUTION_DISCIPLINE)
+        if PLAN_TOOL_NAME in names:
+            parts.append(_PROGRESS_PLAN_PROMPT)
         try:
             extra_plugins = [
                 t
@@ -2542,10 +2583,14 @@ class ChatAgent:
             for tc in tool_calls:
                 name = tc.function.name
                 parsed_args = self._parse_tool_args(tc.function.arguments)
-                active_tid, _bound_task, _created_now = await self._ensure_task_for_tool(
-                    conversation_id, name, parsed_args, user_text
-                )
-                if active_tid and name not in {
+                is_plan_update = name == PLAN_TOOL_NAME
+                if is_plan_update:
+                    active_tid, _bound_task, _created_now = "", None, False
+                else:
+                    active_tid, _bound_task, _created_now = await self._ensure_task_for_tool(
+                        conversation_id, name, parsed_args, user_text
+                    )
+                if active_tid and not is_plan_update and name not in {
                     "create_assessment_task",
                     "update_assessment_task",
                     "spawn_task",
@@ -2569,6 +2614,7 @@ class ChatAgent:
                         parsed_args,
                         conversation_id=conversation_id,
                         engagement_id=active_tid,
+                        record_execution=not is_plan_update,
                     )
                     self._record_tool_cache(conversation_id, name, parsed_args, result)
                 remaining = self.max_tool_rounds - _step - 1
@@ -2591,6 +2637,7 @@ class ChatAgent:
                 if (
                     active_tid
                     and not is_duplicate
+                    and not is_plan_update
                     and name
                     not in {
                         "create_assessment_task",

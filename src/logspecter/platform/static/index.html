@@ -1360,6 +1360,147 @@
       border-radius: 999px;
     }
     ::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 134, 0.44); }
+    /* ── Activity capsule: quiet translucent glass, one slim row, details on demand ── */
+    .chat-plan-panel {
+      --plan-tone: var(--accent);
+      position: relative; align-self: flex-end; flex: 0 0 auto;
+      margin: 6px 24px 0; z-index: 40;
+      max-width: min(560px, calc(100% - 48px));
+      font-family: var(--sans); -webkit-font-smoothing: antialiased;
+    }
+    .chat-plan-panel[hidden] { display: none; }
+    .chat-plan-panel.is-complete { --plan-tone: var(--ok); }
+    .chat-plan-panel.has-failure { --plan-tone: var(--danger); }
+    .chat-plan-head {
+      display: inline-flex; align-items: center; gap: 8px;
+      width: auto; max-width: 100%; height: 30px;
+      margin: 0; padding: 0 9px;
+      border: 1px solid var(--border); border-radius: 999px;
+      background: var(--panel-bg);
+      -webkit-backdrop-filter: saturate(180%) blur(24px);
+      backdrop-filter: saturate(180%) blur(24px);
+      box-shadow: var(--glass-highlight), 0 1px 1px rgba(15, 23, 42, .03), 0 8px 24px -20px rgba(15, 23, 42, .38);
+      color: var(--text); font: inherit; cursor: pointer; text-align: left;
+      transition: border-color .2s ease, box-shadow .2s ease, transform .16s ease;
+    }
+    .chat-plan-head:hover {
+      border-color: var(--border-strong); background: var(--panel-bg);
+      box-shadow: var(--glass-highlight), 0 2px 3px rgba(15, 23, 42, .04), 0 10px 28px -20px rgba(15, 23, 42, .42);
+    }
+    .chat-plan-head:active { transform: scale(.985); }
+    .chat-plan-head:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .chat-plan-ring { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; }
+    .chat-plan-ring svg { width: 16px; height: 16px; display: block; transform: rotate(-90deg); }
+    .chat-plan-ring-track { fill: none; stroke: var(--border-strong); stroke-width: 1.6; }
+    .chat-plan-ring-value {
+      fill: none; stroke: var(--plan-tone); stroke-width: 1.6; stroke-linecap: round;
+      transition: stroke-dashoffset .55s cubic-bezier(.22, 1, .36, 1);
+    }
+    .chat-plan-panel.is-working .chat-plan-ring { animation: chat-plan-pulse 1.9s ease-in-out infinite; }
+    .chat-plan-title {
+      flex: 0 0 auto; font-size: 11.5px; font-weight: 600; letter-spacing: .01em;
+      color: var(--text); white-space: nowrap;
+    }
+    .chat-plan-current {
+      min-width: 0; max-width: min(240px, 30vw); overflow: hidden; text-overflow: ellipsis;
+      white-space: nowrap; font-size: 11.5px; font-weight: 400; letter-spacing: -.005em;
+      color: var(--muted);
+    }
+    .chat-plan-panel.is-complete .chat-plan-current { color: var(--ok); }
+    .chat-plan-panel.has-failure .chat-plan-current { color: var(--danger); }
+    .chat-plan-summary {
+      flex: 0 0 auto; padding-left: 8px; border-left: 1px solid var(--border);
+      font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;
+      letter-spacing: .01em; color: var(--muted); white-space: nowrap;
+    }
+    .chat-plan-chevron {
+      flex: 0 0 auto; width: 10px; height: 10px; color: var(--muted); opacity: .72;
+      transition: transform .24s cubic-bezier(.22, 1, .36, 1), opacity .2s;
+    }
+    .chat-plan-chevron svg { display: block; width: 10px; height: 10px; }
+    .chat-plan-panel:not(.collapsed) .chat-plan-chevron { transform: rotate(180deg); }
+    .chat-plan-head:hover .chat-plan-chevron { opacity: 1; }
+
+    /* Popover: small, right-anchored, opt-in. The capsule itself never pushes messages. */
+    .chat-plan-body {
+      position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
+      width: min(360px, calc(100vw - 64px)); padding: 6px 6px 2px;
+      border: 1px solid var(--border); border-radius: 18px;
+      background: var(--panel-bg);
+      -webkit-backdrop-filter: saturate(190%) blur(30px);
+      backdrop-filter: saturate(190%) blur(30px);
+      box-shadow: var(--glass-highlight), var(--shadow-md);
+      transform-origin: top right;
+      animation: chat-plan-pop .2s cubic-bezier(.22, 1, .36, 1);
+    }
+    .chat-plan-panel.collapsed .chat-plan-body { display: none; }
+    .chat-plan-steps {
+      list-style: none; margin: 0; padding: 2px;
+      display: flex; flex-direction: column;
+      max-height: min(38vh, 240px); overflow-y: auto; overscroll-behavior: contain;
+    }
+    .chat-plan-step {
+      display: flex; align-items: flex-start; gap: 9px; min-width: 0;
+      padding: 6px 8px; border-radius: 11px;
+      font-size: 12.5px; line-height: 1.45; color: var(--text);
+    }
+    .chat-plan-step-mark {
+      width: 15px; height: 15px; flex: 0 0 15px; margin-top: 1px;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-sizing: border-box; border-radius: 50%; border: 1.4px solid var(--border-strong);
+      color: var(--muted); font-size: 10px; font-weight: 600; line-height: 1;
+    }
+    .chat-plan-step-title { min-width: 0; overflow-wrap: anywhere; }
+    .chat-plan-step-label {
+      margin-left: auto; padding-left: 10px; flex-shrink: 0;
+      font-size: 10.5px; letter-spacing: .01em; color: var(--muted);
+      white-space: nowrap; opacity: .82;
+    }
+    .chat-plan-step.is-pending .chat-plan-step-mark { opacity: .55; }
+    .chat-plan-step.is-pending .chat-plan-step-title { color: var(--muted); }
+    .chat-plan-step.is-in_progress { background: var(--accent-soft); }
+    .chat-plan-step.is-in_progress .chat-plan-step-mark {
+      border-color: var(--border-strong); border-top-color: var(--accent);
+      animation: chat-plan-spin .9s linear infinite;
+    }
+    .chat-plan-step.is-in_progress .chat-plan-step-title { font-weight: 500; color: var(--text); }
+    .chat-plan-step.is-in_progress .chat-plan-step-label { color: var(--accent); opacity: 1; font-weight: 500; }
+    .chat-plan-step.is-done .chat-plan-step-mark {
+      border-color: transparent; color: var(--ok); font-size: 13px; font-weight: 500;
+    }
+    .chat-plan-step.is-done .chat-plan-step-title { color: var(--muted); }
+    .chat-plan-step.is-done .chat-plan-step-label { color: var(--ok); opacity: .9; }
+    .chat-plan-step.is-skipped .chat-plan-step-mark { border-style: dashed; opacity: .55; }
+    .chat-plan-step.is-skipped .chat-plan-step-title {
+      color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px;
+    }
+    .chat-plan-step.is-failed .chat-plan-step-mark { border-color: var(--danger); color: var(--danger); }
+    .chat-plan-step.is-failed .chat-plan-step-title { color: var(--danger); }
+    .chat-plan-step.is-failed .chat-plan-step-label { color: var(--danger); opacity: 1; }
+    .chat-plan-progress {
+      height: 1px; margin: 4px 12px 8px; border-radius: 999px;
+      background: var(--border); overflow: hidden;
+    }
+    .chat-plan-progress-bar {
+      height: 100%; border-radius: inherit; background: var(--plan-tone); opacity: .78;
+      transition: width .5s cubic-bezier(.22, 1, .36, 1);
+    }
+    @keyframes chat-plan-spin { to { transform: rotate(360deg); } }
+    @keyframes chat-plan-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .58; } }
+    @keyframes chat-plan-pop {
+      from { opacity: 0; transform: translateY(-4px) scale(.975); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (max-width: 720px) {
+      .chat-plan-panel { margin: 5px 14px 0; max-width: calc(100% - 28px); }
+      .chat-plan-current { max-width: 32vw; }
+      .chat-plan-body { width: min(330px, calc(100vw - 28px)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .chat-plan-step.is-in_progress .chat-plan-step-mark,
+      .chat-plan-panel.is-working .chat-plan-ring { animation: none; }
+      .chat-plan-body, .chat-plan-ring-value, .chat-plan-progress-bar, .chat-plan-chevron { animation: none; transition: none; }
+    }
   </style>
 </head>
 <body>
@@ -1485,6 +1626,7 @@
             </div>
           </div>
           <div id="chatTaskBanner" class="chat-task-banner"></div>
+          <div id="chatPlanPanel" class="chat-plan-panel" hidden aria-live="polite"></div>
           <div id="decisionCopilotTray" class="decision-tray"></div>
 
           <div id="chatMessages" class="chat-messages">
@@ -2206,6 +2348,7 @@ const state = {
   chatLiveRoute: '',
   chatLiveReason: '',
   chatInputExpanded: false,
+  planCollapsed: true,
 };
 
 function esc(s) {
@@ -3075,6 +3218,7 @@ async function deleteConversation(id) {
 
 async function selectConversation(id) {
   state.activeConvId = id;
+  state.planCollapsed = true;
   renderConvList();
   const data = await api(`/api/conversations/${id}`);
   const c = data.conversation;
@@ -3121,8 +3265,173 @@ function toggleToolGroupAll(groupId) {
   cards.forEach(c => c.classList.toggle('open', shouldOpen));
 }
 
+// ── Declarative agent progress plan (update_plan) ───────────────────────────
+// Each tool result is a complete snapshot {steps:[{title,status}]}; the latest
+// valid success message is the source of truth. Reloading a conversation simply
+// replays renderMessages() → renderPlanPanel(), with no separate plan store.
+const PLAN_STATUS_SET = new Set(['pending', 'in_progress', 'done', 'skipped', 'failed']);
+
+function normalizePlanSteps(steps) {
+  if (!Array.isArray(steps) || !steps.length || steps.length > 8) return null;
+  const clean = [];
+  for (const step of steps) {
+    if (!step || typeof step !== 'object') return null;
+    const title = typeof step.title === 'string' ? step.title.trim() : '';
+    if (!title || !PLAN_STATUS_SET.has(step.status)) return null;
+    clean.push({ title, status: step.status });
+  }
+  return clean;
+}
+
+function parsePlanToolResult(raw) {
+  let result = raw;
+  if (typeof result === 'string') {
+    try { result = JSON.parse(result); } catch { return null; }
+  }
+  if (!result || typeof result !== 'object' || result.status !== 'success') return null;
+  return normalizePlanSteps(result.steps);
+}
+
+function getLatestPlan() {
+  for (let i = state.messages.length - 1; i >= 0; i--) {
+    const m = state.messages[i];
+    if (!m || m.role !== 'tool' || m.tool_name !== 'update_plan' || m.status !== 'done') continue;
+    const steps = parsePlanToolResult(m.tool_result);
+    if (steps) return { steps, message: m };
+  }
+  return null;
+}
+
+function countPlanSteps(steps) {
+  const counts = { total: steps.length, pending: 0, in_progress: 0, done: 0, skipped: 0, failed: 0 };
+  for (const step of steps) {
+    if (step.status in counts) counts[step.status] += 1;
+  }
+  counts.completed = counts.done + counts.skipped;
+  counts.remaining = counts.pending + counts.in_progress;
+  return counts;
+}
+
+function planStatusMeta(status) {
+  switch (status) {
+    case 'pending': return { symbol: '', zh: '待开始', en: 'Pending' };
+    case 'in_progress': return { symbol: '', zh: '进行中', en: 'In progress' };
+    case 'done': return { symbol: '✓', zh: '已完成', en: 'Done' };
+    case 'skipped': return { symbol: '–', zh: '已跳过', en: 'Skipped' };
+    case 'failed': return { symbol: '!', zh: '失败', en: 'Failed' };
+    default: return { symbol: '', zh: '', en: '' };
+  }
+}
+
+function buildPlanPanelHtml(plan) {
+  const zh = state.lang === 'zh';
+  const steps = plan.steps;
+  const counts = countPlanSteps(steps);
+  const summary = zh
+    ? `${counts.completed}/${counts.total} 已处理${counts.failed ? ` · ${counts.failed} 失败` : ''}`
+    : `${counts.completed}/${counts.total} resolved${counts.failed ? ` · ${counts.failed} failed` : ''}`;
+  const pct = counts.total ? Math.round(counts.completed * 100 / counts.total) : 0;
+  const expanded = state.planCollapsed ? 'false' : 'true';
+  const toggleTitle = zh
+    ? (state.planCollapsed ? '展开任务进度' : '收起任务进度')
+    : (state.planCollapsed ? 'Expand task progress' : 'Collapse task progress');
+  const ariaLabel = zh ? '任务进度' : 'Task progress';
+  const summaryAria = zh
+    ? `${counts.completed} / ${counts.total} 已处理，${counts.in_progress} 进行中，${counts.failed} 失败`
+    : `${counts.completed} of ${counts.total} resolved, ${counts.in_progress} in progress, ${counts.failed} failed`;
+  const active = steps.find(step => step.status === 'in_progress');
+  const next = steps.find(step => step.status === 'pending');
+  let currentText = '';
+  if (counts.failed > 0) {
+    currentText = zh ? `${counts.failed} 项待处理` : `${counts.failed} failed`;
+  } else if (counts.remaining === 0) {
+    currentText = zh ? '全部完成' : 'All done';
+  } else if (active) {
+    currentText = active.title;
+  } else if (next) {
+    currentText = (zh ? '下一步 · ' : 'Next · ') + next.title;
+  }
+  const ringRadius = 6.4;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - pct / 100);
+  const ring = `<span class="chat-plan-ring" aria-hidden="true">`
+    + `<svg viewBox="0 0 16 16">`
+    + `<circle class="chat-plan-ring-track" cx="8" cy="8" r="${ringRadius}"></circle>`
+    + `<circle class="chat-plan-ring-value" cx="8" cy="8" r="${ringRadius}" `
+    + `stroke-dasharray="${ringCircumference.toFixed(2)}" stroke-dashoffset="${ringOffset.toFixed(2)}"></circle>`
+    + `</svg></span>`;
+  const chevron = `<span class="chat-plan-chevron" aria-hidden="true">`
+    + `<svg viewBox="0 0 10 10" fill="none"><path d="M2.25 3.8 5 6.55 7.75 3.8" stroke="currentColor" `
+    + `stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>`;
+  const items = steps.map(step => {
+    const meta = planStatusMeta(step.status);
+    const label = zh ? meta.zh : meta.en;
+    return `<li class="chat-plan-step is-${esc(step.status)}">`
+      + `<span class="chat-plan-step-mark" aria-hidden="true">${esc(meta.symbol)}</span>`
+      + `<span class="chat-plan-step-title">${esc(step.title)}</span>`
+      + `<span class="chat-plan-step-label">${esc(label)}</span>`
+      + `</li>`;
+  }).join('');
+  return `<button type="button" class="chat-plan-head" onclick="togglePlanCollapsed(event)" aria-expanded="${expanded}" title="${esc(toggleTitle)}">`
+    + ring
+    + `<span class="chat-plan-title">${zh ? '执行计划' : 'Plan'}</span>`
+    + `<span class="chat-plan-current">${esc(currentText)}</span>`
+    + `<span class="chat-plan-summary" aria-label="${esc(summaryAria)}">${counts.completed}/${counts.total}</span>`
+    + chevron
+    + `</button>`
+    + `<div class="chat-plan-body" role="region" aria-label="${esc(ariaLabel)}">`
+    + `<ol class="chat-plan-steps">${items}</ol>`
+    + `<div class="chat-plan-progress" role="progressbar" aria-label="${esc(summaryAria)}" aria-valuemin="0" aria-valuemax="${counts.total}" aria-valuenow="${counts.completed}">`
+    + `<div class="chat-plan-progress-bar" style="width:${pct}%"></div></div>`
+    + `</div>`;
+}
+
+function renderPlanPanel(planOverride) {
+  const el = document.getElementById('chatPlanPanel');
+  if (!el) return;
+  let plan = null;
+  if (planOverride && Array.isArray(planOverride.steps)) {
+    const steps = normalizePlanSteps(planOverride.steps);
+    if (steps) plan = { steps, message: planOverride.message || null };
+  }
+  if (!plan) plan = getLatestPlan();
+  if (!plan) {
+    el.hidden = true;
+    el.innerHTML = '';
+    el.classList.remove('collapsed', 'is-complete', 'has-failure', 'is-working');
+    return;
+  }
+  const counts = countPlanSteps(plan.steps);
+  el.hidden = false;
+  el.classList.toggle('collapsed', !!state.planCollapsed);
+  el.classList.toggle('is-complete', counts.remaining === 0 && counts.failed === 0);
+  el.classList.toggle('has-failure', counts.failed > 0);
+  el.classList.toggle('is-working', counts.in_progress > 0 && counts.remaining > 0);
+  el.innerHTML = buildPlanPanelHtml(plan);
+}
+
+function togglePlanCollapsed(ev) {
+  if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+  state.planCollapsed = !state.planCollapsed;
+  renderPlanPanel();
+}
+
+// The capsule is collapsed by default. A click inside it toggles the popover;
+// any outside click or Escape dismisses the popover without touching messages.
+document.addEventListener('click', e => {
+  if (state.planCollapsed) return;
+  const panel = document.getElementById('chatPlanPanel');
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+  const insidePanel = path.length ? path.includes(panel) : !!(panel && panel.contains(e.target));
+  if (panel && !insidePanel) {
+    state.planCollapsed = true;
+    renderPlanPanel();
+  }
+});
+
 function renderMessages() {
   const inner = document.getElementById('chatMessagesInner');
+  renderPlanPanel();
   if (!state.messages.length) {
     inner.innerHTML = `<div class="empty">${esc(I18N[state.lang].chat_empty)}</div>`;
     return;
@@ -3135,9 +3444,12 @@ function renderMessages() {
     if (m.role === 'tool') {
       const batch = [];
       while (i < state.messages.length && state.messages[i].role === 'tool') {
-        batch.push({ msg: state.messages[i], idx: i });
+        if (state.messages[i].tool_name !== 'update_plan') {
+          batch.push({ msg: state.messages[i], idx: i });
+        }
         i++;
       }
+      if (!batch.length) continue;
       const groupId = `toolGroup-${++groupSeq}`;
       const summaryHtml = buildToolGroupSummaryHtml(batch.map(b => b.msg), groupId);
       const cardsHtml = batch.map(b => buildToolCardHtml(b.msg, `toolCard-${b.idx}`)).join('');
@@ -3395,6 +3707,7 @@ async function sendChatMessage(opts = {}) {
         liveAssistText += String(ev.content || '');
         if (!renderRaf) renderRaf = requestAnimationFrame(flushMarkdown);
       } else if (ev.type === 'tool_start') {
+        if (ev.tool_name === 'update_plan') return;
         if (liveAssistWrap && liveAssistText.trim()) {
           finalizeLiveAssistant(liveAssistText, nowStr, liveAssistRoute);
         }
@@ -3421,6 +3734,13 @@ async function sendChatMessage(opts = {}) {
       } else if (ev.type === 'tool_end') {
         const msg = ev.message;
         if (msg) state.messages.push(msg);
+        if (msg && msg.tool_name === 'update_plan') {
+          // Progress snapshots feed the dedicated plan panel, never a tool card.
+          renderPlanPanel();
+          refreshPendingApprovals().catch(() => {});
+          scrollChatToBottom(false);
+          return;
+        }
         const ref = toolDomByCallId.get(ev.call_id);
         if (ref) {
           const { domId, idx } = ref;
@@ -3440,6 +3760,9 @@ async function sendChatMessage(opts = {}) {
           }
         }
         refreshPendingApprovals().catch(() => {});
+        scrollChatToBottom(false);
+      } else if (ev.type === 'plan_update') {
+        renderPlanPanel(ev);
         scrollChatToBottom(false);
       } else if (ev.type === 'task_bound') {
         if (ev.task) {
@@ -4826,8 +5149,12 @@ function handleSearch() {
 }
 
 window.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && document.getElementById('detailDrawer')?.classList.contains('open')) {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('detailDrawer')?.classList.contains('open')) {
     closeDrawer();
+  } else if (!state.planCollapsed) {
+    state.planCollapsed = true;
+    renderPlanPanel();
   }
 });
 

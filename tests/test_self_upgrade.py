@@ -133,7 +133,8 @@ def test_engineer_mode_tool_slim_and_empty_reply_diagnostic() -> None:
         fake_agent, {"agent_type": "auto"}, "用 self_upgrade_plugin 写个插件"
     )
     assert is_eng is True
-    assert 1 <= len(slim_tools) <= 6
+    # The slim self-upgrade set now also carries the universal update_plan tool.
+    assert 1 <= len(slim_tools) <= 7
     names = {t["function"]["name"] for t in slim_tools}
     assert "self_upgrade_plugin" in names
 
