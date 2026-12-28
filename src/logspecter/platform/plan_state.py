@@ -68,7 +68,7 @@ def validate_plan_snapshot(args: Any) -> tuple[dict[str, Any] | None, list[str]]
 
 def plan_counts(steps: list[dict[str, Any]]) -> dict[str, int]:
     """Return flat counters used by API consumers and the progress header."""
-    counts = {status: 0 for status in PLAN_STATUSES}
+    counts = dict.fromkeys(PLAN_STATUSES, 0)
     for step in steps:
         status = str(step.get("status") or "")
         if status in counts:
@@ -147,9 +147,9 @@ class PlanProgressTracker:
             duration_ms: int | None = None
             elapsed_ms: int | None = None
             if started is not None and completed is not None:
-                duration_ms = max(0, int(round((completed - started) * 1000)))
+                duration_ms = max(0, round((completed - started) * 1000))
             elif started is not None and status == "in_progress":
-                elapsed_ms = max(0, int(round((current - started) * 1000)))
+                elapsed_ms = max(0, round((current - started) * 1000))
 
             records[key] = record
             timings.append(

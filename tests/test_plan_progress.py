@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from logspecter.platform.chat_agent import ChatAgent, _PROGRESS_PLAN_PROMPT
+from logspecter.platform.chat_agent import _PROGRESS_PLAN_PROMPT, ChatAgent
 from logspecter.platform.db import PlatformDB
 from logspecter.platform.plan_state import (
     PLAN_STATUSES,
@@ -21,7 +21,6 @@ from logspecter.platform.tools import (
     ToolRunner,
     UpdatePlanTool,
 )
-
 
 VALID_STEPS = [
     {"title": "核对现有实现", "status": "done"},

@@ -2069,11 +2069,16 @@ class ChatAgent:
                             if created_now and bound_task is not None:
                                 yield {"type": "task_bound", "task": bound_task}
 
-                        if active_tid and not is_plan_update and name not in {
-                            "create_assessment_task",
-                            "update_assessment_task",
-                            "spawn_task",
-                        }:
+                        if (
+                            active_tid
+                            and not is_plan_update
+                            and name
+                            not in {
+                                "create_assessment_task",
+                                "update_assessment_task",
+                                "spawn_task",
+                            }
+                        ):
                             await self._emit_task_event(
                                 active_tid,
                                 "worker_start",
@@ -2625,11 +2630,16 @@ class ChatAgent:
                     active_tid, _bound_task, _created_now = await self._ensure_task_for_tool(
                         conversation_id, name, parsed_args, user_text
                     )
-                if active_tid and not is_plan_update and name not in {
-                    "create_assessment_task",
-                    "update_assessment_task",
-                    "spawn_task",
-                }:
+                if (
+                    active_tid
+                    and not is_plan_update
+                    and name
+                    not in {
+                        "create_assessment_task",
+                        "update_assessment_task",
+                        "spawn_task",
+                    }
+                ):
                     await self._emit_task_event(
                         active_tid,
                         "worker_start",
