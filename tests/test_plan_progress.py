@@ -113,15 +113,16 @@ def test_index_has_dedicated_plan_panel_and_status_styles() -> None:
     html = path.read_text(encoding="utf-8")
     for marker in (
         'id="chatPlanPanel"',
+        'id="chatPlanRail"',
+        'class="chat-stage"',
         "function renderPlanPanel",
         "function getLatestPlan",
+        "function planStatusIcon",
+        "function formatPlanStepTitle",
         "ev.type === 'plan_update'",
         "togglePlanCollapsed",
         "planCollapsed: true",
         "chat-plan-body",
-        "chat-plan-ring-value",
-        "backdrop-filter: saturate(180%) blur(24px)",
-        "document.addEventListener('click'",
         ".chat-plan-step.is-pending",
         ".chat-plan-step.is-in_progress",
         ".chat-plan-step.is-done",
@@ -133,7 +134,7 @@ def test_index_has_dedicated_plan_panel_and_status_styles() -> None:
         assert marker in html, marker
 
 
-def test_plan_capsule_is_compact_collapsed_popover() -> None:
+def test_plan_card_is_solid_light_dark_rail_not_an_overlay() -> None:
     path = (
         Path(__file__).resolve().parents[1]
         / "src"
@@ -143,14 +144,24 @@ def test_plan_capsule_is_compact_collapsed_popover() -> None:
         / "index.html"
     )
     html = path.read_text(encoding="utf-8")
-    # Apple-Pro style: one slim glass row, not a full-width card.
-    assert "align-self: flex-end" in html
-    assert "height: 30px" in html
-    assert "border-radius: 999px" in html
-    assert "width: min(360px, calc(100vw - 64px))" in html
-    # The body is an absolute popover; it never consumes thread layout space.
-    assert "position: absolute; top: calc(100% + 8px); right: 0" in html
-    # Default state is collapsed, and outside click dismisses it.
+    start = html.index("    /* ── Execution plan: one solid card")
+    end = html.index("  </style>", start)
+    plan_css = html[start:end]
+    # Restrained native surfaces with explicit light and dark tokens.
+    assert "--plan-surface: #ffffff;" in plan_css
+    assert "--plan-surface: #171b25;" in plan_css
+    assert "--plan-ok: #16a34a;" in plan_css
+    assert "--plan-ok: #34d399;" in plan_css
+    assert "background: var(--plan-surface)" in plan_css
+    assert "border-radius: 10px" in plan_css
+    assert "box-shadow: var(--plan-shadow)" in plan_css
+    # The card takes layout space in a right-hand rail; no floating glass popover.
+    assert ".chat-plan-rail[hidden] { display: none; }" in plan_css
+    assert "flex: 0 0 376px" in plan_css
+    assert "backdrop-filter" not in plan_css
+    assert "border-radius: 999px" not in plan_css
+    assert "position: absolute" not in plan_css
+    # Default state stays quiet; the user can explicitly expand the snapshot.
     assert "planCollapsed: true" in html
     assert "state.planCollapsed = !state.planCollapsed" in html
 

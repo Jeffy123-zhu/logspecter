@@ -1360,146 +1360,175 @@
       border-radius: 999px;
     }
     ::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 134, 0.44); }
-    /* ── Activity capsule: quiet translucent glass, one slim row, details on demand ── */
+    /* ── Execution plan: one solid card, calm hierarchy, native light/dark surfaces ── */
+    :root {
+      --plan-surface: #ffffff;
+      --plan-header: #fafafa;
+      --plan-header-hover: #f5f5f6;
+      --plan-border: rgba(15, 23, 42, .085);
+      --plan-hairline: rgba(15, 23, 42, .07);
+      --plan-text: #18181b;
+      --plan-text-soft: #27272a;
+      --plan-muted: #71717a;
+      --plan-faint: #a1a1aa;
+      --plan-code-bg: #f4f4f5;
+      --plan-code-border: rgba(15, 23, 42, .055);
+      --plan-ok: #16a34a;
+      --plan-active: #0071e3;
+      --plan-failed: #dc2626;
+      --plan-ring: rgba(15, 23, 42, .16);
+      --plan-shadow: 0 1px 2px rgba(15, 23, 42, .045);
+    }
+    html.dark {
+      --plan-surface: #171b25;
+      --plan-header: #1c212d;
+      --plan-header-hover: #222837;
+      --plan-border: rgba(255, 255, 255, .10);
+      --plan-hairline: rgba(255, 255, 255, .07);
+      --plan-text: #f4f4f5;
+      --plan-text-soft: #e4e4e7;
+      --plan-muted: #a1a1aa;
+      --plan-faint: #71717a;
+      --plan-code-bg: rgba(255, 255, 255, .06);
+      --plan-code-border: rgba(255, 255, 255, .075);
+      --plan-ok: #34d399;
+      --plan-active: #60a5fa;
+      --plan-failed: #fb7185;
+      --plan-ring: rgba(255, 255, 255, .22);
+      --plan-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+    }
+    /* The plan lives in its own right-hand rail: no overlay, no reserved modal space. */
+    .chat-stage {
+      display: flex; flex: 1; min-width: 0; min-height: 0;
+      overflow: hidden; position: relative;
+    }
+    .chat-stream-col {
+      display: flex; flex: 1; flex-direction: column;
+      min-width: 0; min-height: 0; position: relative;
+    }
+    .chat-plan-rail {
+      flex: 0 0 376px; width: 376px; box-sizing: border-box;
+      padding: 22px 24px 0 0; min-height: 0;
+      display: flex; flex-direction: column; align-items: stretch;
+      overflow-y: auto; overflow-x: hidden;
+    }
+    .chat-plan-rail[hidden] { display: none; }
+    .chat-stage .scroll-bottom-btn { right: 20px; bottom: 14px; }
     .chat-plan-panel {
-      --plan-tone: var(--accent);
-      position: relative; align-self: flex-end; flex: 0 0 auto;
-      margin: 6px 24px 0; z-index: 40;
-      max-width: min(560px, calc(100% - 48px));
+      width: 100%; max-width: 352px; align-self: flex-end;
       font-family: var(--sans); -webkit-font-smoothing: antialiased;
+      text-align: left;
     }
     .chat-plan-panel[hidden] { display: none; }
-    .chat-plan-panel.is-complete { --plan-tone: var(--ok); }
-    .chat-plan-panel.has-failure { --plan-tone: var(--danger); }
+    .chat-plan-card {
+      width: 100%; box-sizing: border-box; overflow: hidden;
+      border: 1px solid var(--plan-border); border-radius: 10px;
+      background: var(--plan-surface); box-shadow: var(--plan-shadow);
+    }
     .chat-plan-head {
-      display: inline-flex; align-items: center; gap: 8px;
-      width: auto; max-width: 100%; height: 30px;
-      margin: 0; padding: 0 9px;
-      border: 1px solid var(--border); border-radius: 999px;
-      background: var(--panel-bg);
-      -webkit-backdrop-filter: saturate(180%) blur(24px);
-      backdrop-filter: saturate(180%) blur(24px);
-      box-shadow: var(--glass-highlight), 0 1px 1px rgba(15, 23, 42, .03), 0 8px 24px -20px rgba(15, 23, 42, .38);
-      color: var(--text); font: inherit; cursor: pointer; text-align: left;
-      transition: border-color .2s ease, box-shadow .2s ease, transform .16s ease;
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      height: 41px; margin: 0; padding: 0 14px; box-sizing: border-box;
+      border: 0; border-bottom: 1px solid var(--plan-hairline);
+      background: var(--plan-header); color: var(--plan-text);
+      font: inherit; text-align: left; cursor: pointer;
+      transition: background-color .15s ease;
     }
-    .chat-plan-head:hover {
-      border-color: var(--border-strong); background: var(--panel-bg);
-      box-shadow: var(--glass-highlight), 0 2px 3px rgba(15, 23, 42, .04), 0 10px 28px -20px rgba(15, 23, 42, .42);
+    .chat-plan-head:hover { background: var(--plan-header-hover); }
+    .chat-plan-head:focus-visible { outline: 2px solid var(--plan-active); outline-offset: -3px; }
+    .chat-plan-head-icon {
+      flex: 0 0 14px; width: 14px; height: 14px; display: inline-flex;
+      align-items: center; justify-content: center; color: var(--plan-faint);
     }
-    .chat-plan-head:active { transform: scale(.985); }
-    .chat-plan-head:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-    .chat-plan-ring { width: 16px; height: 16px; flex: 0 0 16px; display: inline-flex; }
-    .chat-plan-ring svg { width: 16px; height: 16px; display: block; transform: rotate(-90deg); }
-    .chat-plan-ring-track { fill: none; stroke: var(--border-strong); stroke-width: 1.6; }
-    .chat-plan-ring-value {
-      fill: none; stroke: var(--plan-tone); stroke-width: 1.6; stroke-linecap: round;
-      transition: stroke-dashoffset .55s cubic-bezier(.22, 1, .36, 1);
-    }
-    .chat-plan-panel.is-working .chat-plan-ring { animation: chat-plan-pulse 1.9s ease-in-out infinite; }
+    .chat-plan-head-icon svg { display: block; width: 14px; height: 14px; }
     .chat-plan-title {
-      flex: 0 0 auto; font-size: 11.5px; font-weight: 600; letter-spacing: .01em;
-      color: var(--text); white-space: nowrap;
+      flex: 0 0 auto; font-size: 12.5px; font-weight: 600; letter-spacing: -.004em;
+      color: var(--plan-text); white-space: nowrap;
     }
-    .chat-plan-current {
-      min-width: 0; max-width: min(240px, 30vw); overflow: hidden; text-overflow: ellipsis;
-      white-space: nowrap; font-size: 11.5px; font-weight: 400; letter-spacing: -.005em;
-      color: var(--muted);
-    }
-    .chat-plan-panel.is-complete .chat-plan-current { color: var(--ok); }
-    .chat-plan-panel.has-failure .chat-plan-current { color: var(--danger); }
     .chat-plan-summary {
-      flex: 0 0 auto; padding-left: 8px; border-left: 1px solid var(--border);
-      font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;
-      letter-spacing: .01em; color: var(--muted); white-space: nowrap;
+      margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: .01em;
+      font-variant-numeric: tabular-nums; color: var(--plan-muted); white-space: nowrap;
     }
+    .chat-plan-status-dot {
+      flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%;
+      background: var(--plan-faint); box-sizing: border-box;
+    }
+    .chat-plan-panel.is-working .chat-plan-status-dot { background: var(--plan-active); }
+    .chat-plan-panel.is-complete .chat-plan-status-dot { background: var(--plan-ok); }
+    .chat-plan-panel.has-failure .chat-plan-status-dot { background: var(--plan-failed); }
     .chat-plan-chevron {
-      flex: 0 0 auto; width: 10px; height: 10px; color: var(--muted); opacity: .72;
-      transition: transform .24s cubic-bezier(.22, 1, .36, 1), opacity .2s;
+      flex: 0 0 12px; width: 12px; height: 12px; margin-left: 2px;
+      display: inline-flex; align-items: center; justify-content: center;
+      color: var(--plan-faint);
+      transition: transform .18s cubic-bezier(.22, 1, .36, 1), color .15s ease;
     }
-    .chat-plan-chevron svg { display: block; width: 10px; height: 10px; }
+    .chat-plan-chevron svg { display: block; width: 12px; height: 12px; }
+    .chat-plan-head:hover .chat-plan-chevron { color: var(--plan-muted); }
     .chat-plan-panel:not(.collapsed) .chat-plan-chevron { transform: rotate(180deg); }
-    .chat-plan-head:hover .chat-plan-chevron { opacity: 1; }
-
-    /* Popover: small, right-anchored, opt-in. The capsule itself never pushes messages. */
-    .chat-plan-body {
-      position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
-      width: min(360px, calc(100vw - 64px)); padding: 6px 6px 2px;
-      border: 1px solid var(--border); border-radius: 18px;
-      background: var(--panel-bg);
-      -webkit-backdrop-filter: saturate(190%) blur(30px);
-      backdrop-filter: saturate(190%) blur(30px);
-      box-shadow: var(--glass-highlight), var(--shadow-md);
-      transform-origin: top right;
-      animation: chat-plan-pop .2s cubic-bezier(.22, 1, .36, 1);
-    }
+    .chat-plan-body { background: var(--plan-surface); }
     .chat-plan-panel.collapsed .chat-plan-body { display: none; }
     .chat-plan-steps {
-      list-style: none; margin: 0; padding: 2px;
+      list-style: none; margin: 0; padding: 8px 14px 10px;
       display: flex; flex-direction: column;
-      max-height: min(38vh, 240px); overflow-y: auto; overscroll-behavior: contain;
+      max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain;
     }
     .chat-plan-step {
-      display: flex; align-items: flex-start; gap: 9px; min-width: 0;
-      padding: 6px 8px; border-radius: 11px;
-      font-size: 12.5px; line-height: 1.45; color: var(--text);
+      display: flex; align-items: flex-start; gap: 10px; min-width: 0;
+      padding: 8px 0; font-size: 12.5px; line-height: 1.55; letter-spacing: -.003em;
+      color: var(--plan-text-soft);
     }
     .chat-plan-step-mark {
-      width: 15px; height: 15px; flex: 0 0 15px; margin-top: 1px;
+      flex: 0 0 14px; width: 14px; height: 14px; margin-top: 2px;
       display: inline-flex; align-items: center; justify-content: center;
-      box-sizing: border-box; border-radius: 50%; border: 1.4px solid var(--border-strong);
-      color: var(--muted); font-size: 10px; font-weight: 600; line-height: 1;
+      box-sizing: border-box; color: var(--plan-faint);
+      font-size: 10px; font-weight: 600; line-height: 1;
     }
+    .chat-plan-step-mark svg { display: block; width: 14px; height: 14px; overflow: visible; }
     .chat-plan-step-title { min-width: 0; overflow-wrap: anywhere; }
-    .chat-plan-step-label {
-      margin-left: auto; padding-left: 10px; flex-shrink: 0;
-      font-size: 10.5px; letter-spacing: .01em; color: var(--muted);
-      white-space: nowrap; opacity: .82;
+    .chat-plan-step-title code {
+      font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: -.01em;
+      color: var(--plan-text); background: var(--plan-code-bg);
+      border: 1px solid var(--plan-code-border); border-radius: 4px;
+      padding: 1px 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone;
+      overflow-wrap: anywhere;
     }
-    .chat-plan-step.is-pending .chat-plan-step-mark { opacity: .55; }
-    .chat-plan-step.is-pending .chat-plan-step-title { color: var(--muted); }
-    .chat-plan-step.is-in_progress { background: var(--accent-soft); }
+    .chat-plan-step.is-pending .chat-plan-step-title { color: var(--plan-muted); }
     .chat-plan-step.is-in_progress .chat-plan-step-mark {
-      border-color: var(--border-strong); border-top-color: var(--accent);
+      color: transparent; border: 1.4px solid var(--plan-ring);
+      border-top-color: var(--plan-active); border-radius: 50%;
       animation: chat-plan-spin .9s linear infinite;
     }
-    .chat-plan-step.is-in_progress .chat-plan-step-title { font-weight: 500; color: var(--text); }
-    .chat-plan-step.is-in_progress .chat-plan-step-label { color: var(--accent); opacity: 1; font-weight: 500; }
-    .chat-plan-step.is-done .chat-plan-step-mark {
-      border-color: transparent; color: var(--ok); font-size: 13px; font-weight: 500;
-    }
-    .chat-plan-step.is-done .chat-plan-step-title { color: var(--muted); }
-    .chat-plan-step.is-done .chat-plan-step-label { color: var(--ok); opacity: .9; }
-    .chat-plan-step.is-skipped .chat-plan-step-mark { border-style: dashed; opacity: .55; }
+    .chat-plan-step.is-in_progress .chat-plan-step-title { color: var(--plan-text); font-weight: 600; }
+    .chat-plan-step.is-done .chat-plan-step-mark { color: var(--plan-ok); }
+    .chat-plan-step.is-done .chat-plan-step-title { color: var(--plan-text-soft); }
+    .chat-plan-step.is-skipped .chat-plan-step-mark { color: var(--plan-faint); opacity: .8; }
     .chat-plan-step.is-skipped .chat-plan-step-title {
-      color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px;
+      color: var(--plan-faint); text-decoration: line-through; text-decoration-thickness: 1px;
     }
-    .chat-plan-step.is-failed .chat-plan-step-mark { border-color: var(--danger); color: var(--danger); }
-    .chat-plan-step.is-failed .chat-plan-step-title { color: var(--danger); }
-    .chat-plan-step.is-failed .chat-plan-step-label { color: var(--danger); opacity: 1; }
-    .chat-plan-progress {
-      height: 1px; margin: 4px 12px 8px; border-radius: 999px;
-      background: var(--border); overflow: hidden;
-    }
-    .chat-plan-progress-bar {
-      height: 100%; border-radius: inherit; background: var(--plan-tone); opacity: .78;
-      transition: width .5s cubic-bezier(.22, 1, .36, 1);
-    }
+    .chat-plan-step.is-failed .chat-plan-step-mark { color: var(--plan-failed); }
+    .chat-plan-step.is-failed .chat-plan-step-title { color: var(--plan-failed); font-weight: 500; }
     @keyframes chat-plan-spin { to { transform: rotate(360deg); } }
-    @keyframes chat-plan-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .58; } }
-    @keyframes chat-plan-pop {
-      from { opacity: 0; transform: translateY(-4px) scale(.975); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+    @media (max-width: 1240px) {
+      .chat-plan-rail { flex-basis: 336px; width: 336px; padding-right: 16px; }
+      .chat-plan-panel { max-width: 320px; }
     }
-    @media (max-width: 720px) {
-      .chat-plan-panel { margin: 5px 14px 0; max-width: calc(100% - 28px); }
-      .chat-plan-current { max-width: 32vw; }
-      .chat-plan-body { width: min(330px, calc(100vw - 28px)); }
+    @media (max-width: 1020px) {
+      .chat-plan-rail { flex-basis: 300px; width: 300px; padding: 16px 12px 0 0; }
+      .chat-plan-panel { max-width: 288px; }
+    }
+    @media (max-width: 840px) {
+      .chat-stage { flex-direction: column; }
+      .chat-plan-rail {
+        order: -1; flex: 0 0 auto; width: 100%; max-height: 40vh;
+        padding: 12px 16px 0; align-items: flex-end;
+      }
+      .chat-plan-panel { max-width: 100%; }
+      .chat-plan-steps { max-height: 28vh; }
+      .chat-stage .scroll-bottom-btn { right: 16px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      .chat-plan-step.is-in_progress .chat-plan-step-mark,
-      .chat-plan-panel.is-working .chat-plan-ring { animation: none; }
-      .chat-plan-body, .chat-plan-ring-value, .chat-plan-progress-bar, .chat-plan-chevron { animation: none; transition: none; }
+      .chat-plan-step.is-in_progress .chat-plan-step-mark { animation: none; }
+      .chat-plan-chevron { transition: none; }
     }
   </style>
 </head>
@@ -1626,15 +1655,21 @@
             </div>
           </div>
           <div id="chatTaskBanner" class="chat-task-banner"></div>
-          <div id="chatPlanPanel" class="chat-plan-panel" hidden aria-live="polite"></div>
           <div id="decisionCopilotTray" class="decision-tray"></div>
 
-          <div id="chatMessages" class="chat-messages">
-            <div id="chatMessagesInner" class="chat-messages-inner">
-              <div class="empty" data-i18n="chat_empty">输入 GitHub 仓库地址（例如 https://github.com/org/repo 审这个）或本地日志路径，点击发送开始自动编排。</div>
+          <div class="chat-stage">
+            <div class="chat-stream-col">
+              <div id="chatMessages" class="chat-messages">
+                <div id="chatMessagesInner" class="chat-messages-inner">
+                  <div class="empty" data-i18n="chat_empty">输入 GitHub 仓库地址（例如 https://github.com/org/repo 审这个）或本地日志路径，点击发送开始自动编排。</div>
+                </div>
+              </div>
+              <button id="scrollBottomBtn" type="button" class="scroll-bottom-btn" onclick="scrollChatToBottom(true)">↓ 回到底部</button>
             </div>
+            <aside id="chatPlanRail" class="chat-plan-rail" hidden>
+              <div id="chatPlanPanel" class="chat-plan-panel" hidden aria-live="polite"></div>
+            </aside>
           </div>
-          <button id="scrollBottomBtn" type="button" class="scroll-bottom-btn" onclick="scrollChatToBottom(true)">↓ 回到底部</button>
 
           <div class="chat-composer-wrap">
             <div class="composer-inner">
@@ -3323,71 +3358,79 @@ function planStatusMeta(status) {
   }
 }
 
+function formatPlanStepTitle(title) {
+  const safe = esc(title);
+  const tokenRe = /(^|[^A-Za-z0-9_])((?:fnd|eng|task|vuln|cve|ghsa)-[A-Za-z0-9_-]+|[A-Za-z_][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+)/gi;
+  return safe.replace(tokenRe, (_match, lead, token) => lead + '<code>' + token + '</code>');
+}
+
+function planStatusIcon(status) {
+  if (status === 'done') {
+    return '<svg viewBox="0 0 14 14" fill="none" aria-hidden="true">'
+      + '<path d="M2.9 7.3 5.7 10.1 11.2 4.25" stroke="currentColor" stroke-width="1.35" '
+      + 'stroke-linecap="round" stroke-linejoin="round"></path></svg>';
+  }
+  if (status === 'failed') {
+    return '<svg viewBox="0 0 14 14" aria-hidden="true">'
+      + '<circle cx="7" cy="7" r="5.3" fill="none" stroke="currentColor" stroke-width="1.25"></circle>'
+      + '<path d="M7 4.1v3.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"></path>'
+      + '<circle cx="7" cy="9.95" r="0.72" fill="currentColor"></circle></svg>';
+  }
+  if (status === 'skipped') {
+    return '<svg viewBox="0 0 14 14" fill="none" aria-hidden="true">'
+      + '<circle cx="7" cy="7" r="4.9" stroke="currentColor" stroke-width="1.25"></circle>'
+      + '<path d="M4.4 9.6 9.6 4.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"></path></svg>';
+  }
+  if (status === 'pending') {
+    return '<svg viewBox="0 0 14 14" fill="none" aria-hidden="true">'
+      + '<circle cx="7" cy="7" r="4.9" stroke="currentColor" stroke-width="1.25"></circle></svg>';
+  }
+  return '';
+}
+
 function buildPlanPanelHtml(plan) {
   const zh = state.lang === 'zh';
   const steps = plan.steps;
   const counts = countPlanSteps(steps);
-  const summary = zh
-    ? `${counts.completed}/${counts.total} 已处理${counts.failed ? ` · ${counts.failed} 失败` : ''}`
-    : `${counts.completed}/${counts.total} resolved${counts.failed ? ` · ${counts.failed} failed` : ''}`;
-  const pct = counts.total ? Math.round(counts.completed * 100 / counts.total) : 0;
   const expanded = state.planCollapsed ? 'false' : 'true';
   const toggleTitle = zh
     ? (state.planCollapsed ? '展开任务进度' : '收起任务进度')
     : (state.planCollapsed ? 'Expand task progress' : 'Collapse task progress');
-  const ariaLabel = zh ? '任务进度' : 'Task progress';
+  const ariaLabel = zh ? '执行计划' : 'Execution plan';
   const summaryAria = zh
     ? `${counts.completed} / ${counts.total} 已处理，${counts.in_progress} 进行中，${counts.failed} 失败`
     : `${counts.completed} of ${counts.total} resolved, ${counts.in_progress} in progress, ${counts.failed} failed`;
-  const active = steps.find(step => step.status === 'in_progress');
-  const next = steps.find(step => step.status === 'pending');
-  let currentText = '';
-  if (counts.failed > 0) {
-    currentText = zh ? `${counts.failed} 项待处理` : `${counts.failed} failed`;
-  } else if (counts.remaining === 0) {
-    currentText = zh ? '全部完成' : 'All done';
-  } else if (active) {
-    currentText = active.title;
-  } else if (next) {
-    currentText = (zh ? '下一步 · ' : 'Next · ') + next.title;
-  }
-  const ringRadius = 6.4;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset = ringCircumference * (1 - pct / 100);
-  const ring = `<span class="chat-plan-ring" aria-hidden="true">`
-    + `<svg viewBox="0 0 16 16">`
-    + `<circle class="chat-plan-ring-track" cx="8" cy="8" r="${ringRadius}"></circle>`
-    + `<circle class="chat-plan-ring-value" cx="8" cy="8" r="${ringRadius}" `
-    + `stroke-dasharray="${ringCircumference.toFixed(2)}" stroke-dashoffset="${ringOffset.toFixed(2)}"></circle>`
-    + `</svg></span>`;
   const chevron = `<span class="chat-plan-chevron" aria-hidden="true">`
-    + `<svg viewBox="0 0 10 10" fill="none"><path d="M2.25 3.8 5 6.55 7.75 3.8" stroke="currentColor" `
-    + `stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>`;
+    + `<svg viewBox="0 0 12 12" fill="none"><path d="M2.8 4.5 6 7.55 9.2 4.5" stroke="currentColor" `
+    + `stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>`;
+  const planIcon = `<span class="chat-plan-head-icon" aria-hidden="true">`
+    + `<svg viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M2 7h10M2 10.5h10" stroke="currentColor" `
+    + `stroke-width="1.25" stroke-linecap="round"></path></svg></span>`;
   const items = steps.map(step => {
     const meta = planStatusMeta(step.status);
     const label = zh ? meta.zh : meta.en;
-    return `<li class="chat-plan-step is-${esc(step.status)}">`
-      + `<span class="chat-plan-step-mark" aria-hidden="true">${esc(meta.symbol)}</span>`
-      + `<span class="chat-plan-step-title">${esc(step.title)}</span>`
-      + `<span class="chat-plan-step-label">${esc(label)}</span>`
+    const stepAria = label ? `${label}${zh ? '：' : ': '}${step.title}` : step.title;
+    return `<li class="chat-plan-step is-${esc(step.status)}" aria-label="${esc(stepAria)}">`
+      + `<span class="chat-plan-step-mark" aria-hidden="true">${planStatusIcon(step.status)}</span>`
+      + `<span class="chat-plan-step-title">${formatPlanStepTitle(step.title)}</span>`
       + `</li>`;
   }).join('');
-  return `<button type="button" class="chat-plan-head" onclick="togglePlanCollapsed(event)" aria-expanded="${expanded}" title="${esc(toggleTitle)}">`
-    + ring
+  return `<section class="chat-plan-card" aria-label="${esc(ariaLabel)}">`
+    + `<button type="button" class="chat-plan-head" onclick="togglePlanCollapsed(event)" aria-expanded="${expanded}" aria-controls="chatPlanBody" title="${esc(toggleTitle)}">`
+    + planIcon
     + `<span class="chat-plan-title">${zh ? '执行计划' : 'Plan'}</span>`
-    + `<span class="chat-plan-current">${esc(currentText)}</span>`
-    + `<span class="chat-plan-summary" aria-label="${esc(summaryAria)}">${counts.completed}/${counts.total}</span>`
+    + `<span class="chat-plan-summary" aria-label="${esc(summaryAria)}">`
+    + `<span class="chat-plan-status-dot" aria-hidden="true"></span>${counts.completed} / ${counts.total}</span>`
     + chevron
     + `</button>`
-    + `<div class="chat-plan-body" role="region" aria-label="${esc(ariaLabel)}">`
+    + `<div class="chat-plan-body" id="chatPlanBody" role="region" aria-label="${esc(ariaLabel)}">`
     + `<ol class="chat-plan-steps">${items}</ol>`
-    + `<div class="chat-plan-progress" role="progressbar" aria-label="${esc(summaryAria)}" aria-valuemin="0" aria-valuemax="${counts.total}" aria-valuenow="${counts.completed}">`
-    + `<div class="chat-plan-progress-bar" style="width:${pct}%"></div></div>`
-    + `</div>`;
+    + `</div></section>`;
 }
 
 function renderPlanPanel(planOverride) {
   const el = document.getElementById('chatPlanPanel');
+  const rail = document.getElementById('chatPlanRail');
   if (!el) return;
   let plan = null;
   if (planOverride && Array.isArray(planOverride.steps)) {
@@ -3399,9 +3442,11 @@ function renderPlanPanel(planOverride) {
     el.hidden = true;
     el.innerHTML = '';
     el.classList.remove('collapsed', 'is-complete', 'has-failure', 'is-working');
+    if (rail) rail.hidden = true;
     return;
   }
   const counts = countPlanSteps(plan.steps);
+  if (rail) rail.hidden = false;
   el.hidden = false;
   el.classList.toggle('collapsed', !!state.planCollapsed);
   el.classList.toggle('is-complete', counts.remaining === 0 && counts.failed === 0);
@@ -3415,19 +3460,6 @@ function togglePlanCollapsed(ev) {
   state.planCollapsed = !state.planCollapsed;
   renderPlanPanel();
 }
-
-// The capsule is collapsed by default. A click inside it toggles the popover;
-// any outside click or Escape dismisses the popover without touching messages.
-document.addEventListener('click', e => {
-  if (state.planCollapsed) return;
-  const panel = document.getElementById('chatPlanPanel');
-  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-  const insidePanel = path.length ? path.includes(panel) : !!(panel && panel.contains(e.target));
-  if (panel && !insidePanel) {
-    state.planCollapsed = true;
-    renderPlanPanel();
-  }
-});
 
 function renderMessages() {
   const inner = document.getElementById('chatMessagesInner');
