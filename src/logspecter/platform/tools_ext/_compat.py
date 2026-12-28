@@ -36,7 +36,7 @@ async def timeout_scope(seconds: float) -> AsyncIterator[None]:
     handle = loop.call_later(max(0.0, float(seconds)), _cancel)
     try:
         yield
-    except asyncio.CancelledError:
+    except asyncio.CancelledError:  # NOSONAR
         if timed_out:
             raise asyncio.TimeoutError from None
         raise
