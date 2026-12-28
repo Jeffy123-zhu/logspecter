@@ -39,11 +39,7 @@ Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQ
 
 <br/>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workbench-en-dark.webp">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/workbench-en-light.webp">
-  <img alt="LogSpecter v1.2.4 workbench dashboard in dark mode — genuine UI screenshot" src="docs/assets/workbench-en-dark.webp" width="100%">
-</picture>
+<img alt="LogSpecter v1.2.4 workbench dashboard in light mode — genuine UI screenshot" src="docs/assets/workbench-en-light.webp" width="100%">
 
 <br/>
 <sub><b>Real UI. No concept art.</b> Captured from the live LogSpecter v1.2.4 workbench and themed for GitHub Dark &amp; Light.<br/>Demo screens use an isolated workspace with synthetic logs and fictional project names — no customer data.</sub>

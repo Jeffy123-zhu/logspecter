@@ -26,11 +26,7 @@
 
 <br/>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workbench-zh-dark.webp">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/workbench-zh-light.webp">
-  <img alt="LogSpecter v1.2.4 工作台仪表盘深色界面实拍" src="docs/assets/workbench-zh-dark.webp" width="100%">
-</picture>
+<img alt="LogSpecter v1.2.4 工作台仪表盘浅色界面实拍" src="docs/assets/workbench-zh-light.webp" width="100%">
 
 <br/>
 <sub><b>真实界面，不是概念图。</b> 截图来自实际运行的 LogSpecter v1.2.4 工作台，随 GitHub 深色 / 浅色主题自动切换。<br/>演示数据位于隔离工作区，仅含合成日志与虚构项目名，不含任何客户数据。</sub>
