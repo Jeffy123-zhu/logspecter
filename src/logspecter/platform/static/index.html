@@ -1491,6 +1491,17 @@
     }
     .chat-plan-step.is-failed .chat-plan-step-mark { color: var(--pi-failed); }
     .chat-plan-step.is-failed .chat-plan-step-title { color: var(--pi-failed); font-weight: 500; }
+    .chat-plan-step.is-stale .chat-plan-step-mark { color: var(--pi-quaternary); }
+    .chat-plan-step.is-stale .chat-plan-step-title { color: var(--pi-tertiary); font-weight: 450; }
+    .chat-plan-step-meta {
+      flex: 0 0 auto; margin-left: auto; padding-left: 12px;
+      font-family: var(--mono); font-size: 11px; line-height: 1.98;
+      font-variant-numeric: tabular-nums; letter-spacing: .01em;
+      color: var(--pi-quaternary); white-space: nowrap;
+    }
+    .chat-plan-step.is-in_progress .chat-plan-step-meta,
+    .chat-plan-step.is-done .chat-plan-step-meta { color: var(--pi-tertiary); }
+    .chat-plan-step.is-stale .chat-plan-step-meta { letter-spacing: 0; }
     .chat-plan-spinner {
       width: 12.5px; height: 12.5px; box-sizing: border-box; border-radius: 50%;
       border: 1.8px solid color-mix(in srgb, var(--pi-active) 22%, transparent);
@@ -3300,14 +3311,41 @@ function parsePlanToolResult(raw) {
   return normalizePlanSteps(result.steps);
 }
 
+function parsePlanTimings(raw) {
+  let result = raw;
+  if (typeof result === 'string') {
+    try { result = JSON.parse(result); } catch { return []; }
+  }
+  if (!result || typeof result !== 'object') return [];
+  return Array.isArray(result.step_timings) ? result.step_timings : [];
+}
+
 function getLatestPlan() {
   for (let i = state.messages.length - 1; i >= 0; i--) {
     const m = state.messages[i];
     if (!m || m.role !== 'tool' || m.tool_name !== 'update_plan' || m.status !== 'done') continue;
     const steps = parsePlanToolResult(m.tool_result);
-    if (steps) return { steps, message: m };
+    if (steps) return { steps, timings: parsePlanTimings(m.tool_result), message: m };
   }
   return null;
+}
+
+// A step can only be trusted to be spinning while its turn is still streaming.
+// If the turn has already produced its final assistant reply, an in_progress
+// snapshot is lagging model metadata: show it as neutral "not updated" rather
+// than an endless spinner. This also works after history reload.
+function isPlanStale(plan) {
+  if (!plan || !plan.message || state.chatStreaming) return false;
+  if (!plan.steps.some(step => step.status === 'in_progress')) return false;
+  const planIdx = state.messages.lastIndexOf(plan.message);
+  if (planIdx < 0) return false;
+  let turnEnd = state.messages.length;
+  for (let i = planIdx + 1; i < state.messages.length; i++) {
+    if (state.messages[i] && state.messages[i].role === 'user') { turnEnd = i; break; }
+  }
+  if (turnEnd <= planIdx + 1) return false;
+  const last = state.messages[turnEnd - 1];
+  return Boolean(last && last.role === 'assistant' && String(last.content || '').trim());
 }
 
 // The inline plan stays where the first progress snapshot appeared in its turn.
@@ -3346,6 +3384,7 @@ function planStatusMeta(status) {
   switch (status) {
     case 'pending': return { symbol: '', zh: '待开始', en: 'Pending' };
     case 'in_progress': return { symbol: '', zh: '进行中', en: 'In progress' };
+    case 'stale': return { symbol: '', zh: '未更新', en: 'Not updated' };
     case 'done': return { symbol: '✓', zh: '已完成', en: 'Done' };
     case 'skipped': return { symbol: '–', zh: '已跳过', en: 'Skipped' };
     case 'failed': return { symbol: '!', zh: '失败', en: 'Failed' };
@@ -3359,11 +3398,23 @@ function formatPlanStepTitle(title) {
   return safe.replace(tokenRe, (_match, lead, token) => lead + '<code>' + token + '</code>');
 }
 
+function formatPlanDuration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const sec = ms / 1000;
+  if (sec < 10) return `${sec.toFixed(1)}s`;
+  if (sec < 60) return `${Math.round(sec)}s`;
+  const minutes = Math.floor(sec / 60);
+  const seconds = Math.round(sec % 60);
+  if (seconds === 60) return `${minutes + 1}m`;
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+}
+
 function planStatusIcon(status) {
   if (status === 'in_progress') {
     return '<span class="chat-plan-spinner" aria-hidden="true"></span>';
   }
-  if (status === 'pending') {
+  if (status === 'pending' || status === 'stale') {
     return '<span class="chat-plan-ring" aria-hidden="true"></span>';
   }
   if (status === 'done') {
@@ -3389,6 +3440,7 @@ function buildPlanPanelHtml(plan) {
   const zh = state.lang === 'zh';
   const steps = plan.steps;
   const counts = countPlanSteps(steps);
+  const stale = Boolean(plan.stale);
   const expanded = state.planCollapsed ? 'false' : 'true';
   const toggleTitle = zh
     ? (state.planCollapsed ? '展开任务进度' : '收起任务进度')
@@ -3403,13 +3455,31 @@ function buildPlanPanelHtml(plan) {
   const planIcon = `<span class="chat-plan-head-icon" aria-hidden="true">`
     + `<svg viewBox="0 0 14 14" fill="none"><path d="M2 3.5h10M2 7h10M2 10.5h10" stroke="currentColor" `
     + `stroke-width="1.25" stroke-linecap="round"></path></svg></span>`;
-  const items = steps.map(step => {
-    const meta = planStatusMeta(step.status);
+  const items = steps.map((step, index) => {
+    const displayStatus = stale && step.status === 'in_progress' ? 'stale' : step.status;
+    const meta = planStatusMeta(displayStatus);
     const label = zh ? meta.zh : meta.en;
     const stepAria = label ? `${label}${zh ? '：' : ': '}${step.title}` : step.title;
-    return `<li class="chat-plan-step is-${esc(step.status)}" aria-label="${esc(stepAria)}">`
-      + `<span class="chat-plan-step-mark" aria-hidden="true">${planStatusIcon(step.status)}</span>`
+    const timing = Array.isArray(plan.timings) ? plan.timings[index] : null;
+    let metaText = '';
+    let startedAttr = '';
+    if (displayStatus === 'stale') {
+      metaText = zh ? '未更新' : 'Not updated';
+    } else if (displayStatus === 'in_progress' && timing && Number.isFinite(Number(timing.started_at))) {
+      const started = Number(timing.started_at);
+      const elapsed = timing.elapsed_ms != null
+        ? Number(timing.elapsed_ms)
+        : Math.max(0, (Date.now() / 1000 - started) * 1000);
+      metaText = formatPlanDuration(elapsed);
+      startedAttr = ` data-plan-started="${esc(String(started))}"`;
+    } else if (displayStatus === 'done' && timing && timing.duration_ms != null
+      && Number.isFinite(Number(timing.duration_ms))) {
+      metaText = formatPlanDuration(Number(timing.duration_ms));
+    }
+    return `<li class="chat-plan-step is-${esc(displayStatus)}" aria-label="${esc(stepAria)}">`
+      + `<span class="chat-plan-step-mark" aria-hidden="true">${planStatusIcon(displayStatus)}</span>`
       + `<span class="chat-plan-step-title">${formatPlanStepTitle(step.title)}</span>`
+      + (metaText ? `<span class="chat-plan-step-meta"${startedAttr}>${esc(metaText)}</span>` : '')
       + `</li>`;
   }).join('');
   return `<section class="chat-plan-card" aria-label="${esc(ariaLabel)}">`
@@ -3430,17 +3500,25 @@ function renderPlanPanel(planOverride) {
   let plan = null;
   if (planOverride && Array.isArray(planOverride.steps)) {
     const steps = normalizePlanSteps(planOverride.steps);
-    if (steps) plan = { steps, message: planOverride.message || null };
+    if (steps) {
+      plan = {
+        steps,
+        timings: Array.isArray(planOverride.step_timings) ? planOverride.step_timings : [],
+        message: planOverride.message || null,
+      };
+    }
   }
   if (!plan) plan = getLatestPlan();
   if (!plan) {
     if (el) {
       el.hidden = true;
       el.innerHTML = '';
-      el.classList.remove('collapsed', 'is-complete', 'has-failure', 'is-working');
+      el.classList.remove('collapsed', 'is-complete', 'has-failure', 'is-working', 'is-stale');
     }
     return;
   }
+  const stale = planOverride ? false : isPlanStale(plan);
+  plan = { ...plan, stale };
   if (!el) {
     const inner = document.getElementById('chatMessagesInner');
     if (!inner) return;
@@ -3456,8 +3534,17 @@ function renderPlanPanel(planOverride) {
   el.classList.toggle('collapsed', !!state.planCollapsed);
   el.classList.toggle('is-complete', counts.remaining === 0 && counts.failed === 0);
   el.classList.toggle('has-failure', counts.failed > 0);
-  el.classList.toggle('is-working', counts.in_progress > 0 && counts.remaining > 0);
+  el.classList.toggle('is-working', !stale && counts.in_progress > 0 && counts.remaining > 0);
+  el.classList.toggle('is-stale', stale);
   el.innerHTML = buildPlanPanelHtml(plan);
+}
+
+function updatePlanRunningDurations() {
+  document.querySelectorAll('.chat-plan-step.is-in_progress .chat-plan-step-meta[data-plan-started]').forEach(node => {
+    const started = Number(node.getAttribute('data-plan-started'));
+    if (!Number.isFinite(started)) return;
+    node.textContent = formatPlanDuration(Math.max(0, (Date.now() / 1000 - started) * 1000));
+  });
 }
 
 function togglePlanCollapsed(ev) {
@@ -3930,6 +4017,7 @@ async function sendChatMessage(opts = {}) {
     statusBar.remove();
     state.chatAbortCtrl = null;
     _setChatStreamingUI(false);
+    renderPlanPanel();
     input.focus();
     scrollChatToBottom(false);
   }
@@ -5531,6 +5619,7 @@ loadPrograms();
 loadConversations();
 routeFromLocation();
 setInterval(() => { refreshPendingApprovals().catch(() => {}); }, 15000);
+setInterval(updatePlanRunningDurations, 1000);
 </script>
 </body>
 </html>

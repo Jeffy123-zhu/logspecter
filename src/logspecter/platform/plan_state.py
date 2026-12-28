@@ -8,6 +8,7 @@ plan. The tool schema and this validator both enforce a strict status enum.
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 PLAN_TOOL_NAME = "update_plan"
@@ -76,3 +77,89 @@ def plan_counts(steps: list[dict[str, Any]]) -> dict[str, int]:
     counts["completed"] = counts["done"] + counts["skipped"]
     counts["remaining"] = counts["pending"] + counts["in_progress"]
     return counts
+
+
+class PlanProgressTracker:
+    """Derive per-step timing from successive full snapshots.
+
+    The model only supplies ``title`` and ``status``. The backend records when
+    a step first enters ``in_progress`` and when it reaches ``done``, so elapsed
+    time is measured by the process instead of being guessed by an LLM.
+    """
+
+    def __init__(self) -> None:
+        self._records: dict[str, dict[str, float | None]] = {}
+
+    @staticmethod
+    def _keyed_steps(steps: list[Any]) -> list[tuple[str, dict[str, Any]]]:
+        seen: dict[str, int] = {}
+        keyed: list[tuple[str, dict[str, Any]]] = []
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            title = str(step.get("title") or "")
+            occurrence = seen.get(title, 0)
+            seen[title] = occurrence + 1
+            keyed.append((f"{occurrence}\x1f{title}", step))
+        return keyed
+
+    @staticmethod
+    def _timestamp(value: Any) -> float | None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        return float(value)
+
+    def restore(self, steps: list[Any], timings: Any) -> None:
+        """Restore prior timing records from a persisted plan snapshot."""
+        self._records = {}
+        if not isinstance(timings, list):
+            return
+        for (key, _step), timing in zip(self._keyed_steps(steps), timings):
+            if not isinstance(timing, dict):
+                continue
+            started = self._timestamp(timing.get("started_at"))
+            completed = self._timestamp(timing.get("completed_at"))
+            if started is not None or completed is not None:
+                self._records[key] = {"started_at": started, "completed_at": completed}
+
+    def observe(
+        self, steps: list[Any], *, now: float | None = None
+    ) -> list[dict[str, float | int | None]]:
+        """Apply a fresh full snapshot and return timing metadata aligned to it."""
+        current = float(time.time() if now is None else now)
+        records: dict[str, dict[str, float | None]] = {}
+        timings: list[dict[str, float | int | None]] = []
+
+        for key, step in self._keyed_steps(steps):
+            status = str(step.get("status") or "")
+            previous = self._records.get(key)
+            record = dict(previous) if previous else {"started_at": None, "completed_at": None}
+
+            if status == "in_progress":
+                if record.get("started_at") is None:
+                    record["started_at"] = current
+                record["completed_at"] = None
+            elif status == "done" and record.get("completed_at") is None:
+                record["completed_at"] = current
+
+            started = record.get("started_at")
+            completed = record.get("completed_at")
+            duration_ms: int | None = None
+            elapsed_ms: int | None = None
+            if started is not None and completed is not None:
+                duration_ms = max(0, int(round((completed - started) * 1000)))
+            elif started is not None and status == "in_progress":
+                elapsed_ms = max(0, int(round((current - started) * 1000)))
+
+            records[key] = record
+            timings.append(
+                {
+                    "started_at": round(started, 3) if started is not None else None,
+                    "completed_at": round(completed, 3) if completed is not None else None,
+                    "duration_ms": duration_ms,
+                    "elapsed_ms": elapsed_ms,
+                }
+            )
+
+        self._records = records
+        return timings

@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from logspecter.platform.db import PlatformDB
 from logspecter.platform.llm_client import LLMClient, _estimate_tokens
-from logspecter.platform.plan_state import PLAN_TOOL_NAME
+from logspecter.platform.plan_state import PLAN_TOOL_NAME, PlanProgressTracker
 from logspecter.platform.sanitizer import redact_secrets_in_text
 from logspecter.platform.tools import (
     ToolRunner,
@@ -517,7 +517,8 @@ _PROGRESS_PLAN_PROMPT = """### Visible task progress (`update_plan`)
 - Use `update_plan` for substantive multi-step work that benefits from about 3-8 verifiable steps. Do NOT use it for simple Q&A, a single lookup, a tiny edit, or a trivial one-tool reply.
 - Every call publishes the CURRENT, COMPLETE progress plan as a full snapshot of `steps` (each `{title, status}`). It REPLACES the previous plan wholesale — never send deltas, indices, or "one updated step". Re-send all steps whenever one starts, completes, fails, or is skipped, or whenever re-planning changes the list.
 - Status is a strict enum: `pending` (not started), `in_progress` (actively working now), `done` (verified complete), `skipped` (intentionally omitted), `failed` (attempted and failed). Keep at most one step `in_progress` while working. Titles should be short, concrete and verifiable.
-- Batch it: whenever progress changes, emit `update_plan` in the SAME assistant tool-call round as the real work tool call(s), so the UI updates without an extra model round. Do not call it alone merely to say you are still working.
+- Batch progress with work: when you finish step N and start step N+1 in the same assistant message, emit `update_plan` (N=`done`, N+1=`in_progress`) in the SAME tool-call round as the real work tool call(s) for N+1. Do not call it alone merely to say you are still working.
+- Close the loop before your final summary: never finish a turn with work left marked `in_progress` merely because you forgot to update it. Your last snapshot before the final prose must mark every finished step `done`, or `failed`/`skipped` truthfully. If no real tool call remains, an `update_plan`-only cleanup call immediately before the final summary is allowed.
 - The UI renders this plan as a dedicated panel; keep your prose focused on results and do not repeat the entire checklist in text."""
 
 
@@ -542,10 +543,38 @@ class ChatAgent:
         self._last_stages: dict[str, list[str]] = {}
         #: Per-conversation read-only query results, invalidated by any other tool run.
         self._readonly_cache: dict[str, dict[str, dict[str, Any]]] = {}
+        #: Per-conversation backend-derived plan timing (never model-authored).
+        self._plan_trackers: dict[str, PlanProgressTracker] = {}
 
     def _build_llm(self) -> LLMClient:
         cfg = self.db.get_active_llm_config()
         return LLMClient.from_config(cfg, db=self.db)
+
+    def _plan_tracker_for(self, conversation_id: str) -> PlanProgressTracker:
+        tracker = self._plan_trackers.get(conversation_id)
+        if tracker is not None:
+            return tracker
+        tracker = PlanProgressTracker()
+        try:
+            for message in reversed(self.db.list_messages(conversation_id)):
+                if (
+                    message.get("role") != "tool"
+                    or message.get("tool_name") != PLAN_TOOL_NAME
+                    or message.get("status") != "done"
+                ):
+                    continue
+                payload = message.get("tool_result")
+                if isinstance(payload, str):
+                    payload = json.loads(payload)
+                if isinstance(payload, dict) and payload.get("status") == "success":
+                    steps = payload.get("steps")
+                    if isinstance(steps, list):
+                        tracker.restore(steps, payload.get("step_timings"))
+                break
+        except Exception:
+            _CHAT_LOGGER.debug("Unable to restore plan timing history", exc_info=True)
+        self._plan_trackers[conversation_id] = tracker
+        return tracker
 
     async def _emit_task_event(
         self,
@@ -2089,6 +2118,11 @@ class ChatAgent:
                             result["soft_landing_warning"] = (
                                 "接近本轮步数上限，停止开新扫描，优先收口并记录下一轮入口。"
                             )
+                        if is_plan_update and result.get("status") == "success":
+                            plan_timings = self._plan_tracker_for(conversation_id).observe(
+                                list(result.get("steps") or []), now=time.time()
+                            )
+                            result = {**result, "step_timings": plan_timings}
                         tool_status = "done" if result.get("status") == "success" else "error"
                         t_msg = self.db.add_message(
                             conversation_id,
@@ -2121,6 +2155,7 @@ class ChatAgent:
                                 "message": t_msg,
                                 "steps": result.get("steps", []),
                                 "counts": result.get("counts", {}),
+                                "step_timings": result.get("step_timings", []),
                             }
                         yield {
                             "type": "tool_end",
@@ -2624,6 +2659,11 @@ class ChatAgent:
                     result["soft_landing_warning"] = (
                         "接近本轮步数上限，停止开新扫描，优先收口并记录下一轮入口。"
                     )
+                if is_plan_update and result.get("status") == "success":
+                    plan_timings = self._plan_tracker_for(conversation_id).observe(
+                        list(result.get("steps") or []), now=time.time()
+                    )
+                    result = {**result, "step_timings": plan_timings}
                 tool_status = "done" if result.get("status") == "success" else "error"
                 t_msg = self.db.add_message(
                     conversation_id,

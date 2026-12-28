@@ -7,11 +7,12 @@ import json
 from pathlib import Path
 from typing import Any
 
-from logspecter.platform.chat_agent import ChatAgent
+from logspecter.platform.chat_agent import ChatAgent, _PROGRESS_PLAN_PROMPT
 from logspecter.platform.db import PlatformDB
 from logspecter.platform.plan_state import (
     PLAN_STATUSES,
     PLAN_TOOL_NAME,
+    PlanProgressTracker,
     plan_counts,
     validate_plan_snapshot,
 )
@@ -101,6 +102,85 @@ def test_update_plan_tool_returns_structured_error_without_raising() -> None:
     assert good["counts"]["total"] == 3
 
 
+def test_plan_tracker_derives_timing_from_backend_clock_only() -> None:
+    tracker = PlanProgressTracker()
+    first = tracker.observe(
+        [
+            {"title": "调查", "status": "in_progress"},
+            {"title": "汇总", "status": "pending"},
+        ],
+        now=100.0,
+    )
+    assert first[0] == {
+        "started_at": 100.0,
+        "completed_at": None,
+        "duration_ms": None,
+        "elapsed_ms": 0,
+    }
+    assert first[1]["started_at"] is None
+
+    second = tracker.observe(
+        [
+            {"title": "调查", "status": "done"},
+            {"title": "汇总", "status": "in_progress"},
+        ],
+        now=103.25,
+    )
+    assert second[0]["started_at"] == 100.0
+    assert second[0]["completed_at"] == 103.25
+    assert second[0]["duration_ms"] == 3250
+    assert second[1]["started_at"] == 103.25
+    assert second[1]["completed_at"] is None
+    assert second[1]["elapsed_ms"] == 0
+
+    # Repeating the same snapshot never resets original timestamps.
+    repeated = tracker.observe(
+        [
+            {"title": "调查", "status": "done"},
+            {"title": "汇总", "status": "in_progress"},
+        ],
+        now=110.0,
+    )
+    assert repeated[0]["completed_at"] == 103.25
+    assert repeated[0]["duration_ms"] == 3250
+    assert repeated[1]["started_at"] == 103.25
+    assert repeated[1]["elapsed_ms"] == 6750
+
+    # Restored persisted timing continues from the original start/finish.
+    restored = PlanProgressTracker()
+    restored.restore(
+        [
+            {"title": "调查", "status": "done"},
+            {"title": "汇总", "status": "in_progress"},
+        ],
+        second,
+    )
+    finished = restored.observe(
+        [
+            {"title": "调查", "status": "done"},
+            {"title": "汇总", "status": "done"},
+        ],
+        now=105.0,
+    )
+    assert finished[0]["duration_ms"] == 3250
+    assert finished[1]["duration_ms"] == 1750
+    assert finished[1]["completed_at"] == 105.0
+
+    # A step first observed as done can expose completed_at but never invents
+    # a started_at/duration it never actually observed.
+    direct = PlanProgressTracker().observe([{"title": "瞬时步骤", "status": "done"}], now=20.0)
+    assert direct[0]["started_at"] is None
+    assert direct[0]["completed_at"] == 20.0
+    assert direct[0]["duration_ms"] is None
+
+
+def test_plan_prompt_requires_parallel_progress_and_final_cleanup() -> None:
+    assert "SAME tool-call round as the real work tool call(s)" in _PROGRESS_PLAN_PROMPT
+    assert "Close the loop before your final summary" in _PROGRESS_PLAN_PROMPT
+    assert "update_plan`-only cleanup call" in _PROGRESS_PLAN_PROMPT
+    assert "never finish a turn with work left marked `in_progress`" in _PROGRESS_PLAN_PROMPT
+
+
 def test_index_has_inline_plan_panel_and_status_styles() -> None:
     path = (
         Path(__file__).resolve().parents[1]
@@ -119,6 +199,10 @@ def test_index_has_inline_plan_panel_and_status_styles() -> None:
         "function getPlanAnchorIndex",
         "function planStatusIcon",
         "function formatPlanStepTitle",
+        "function formatPlanDuration",
+        "function parsePlanTimings",
+        "function isPlanStale",
+        "function updatePlanRunningDurations",
         "ev.type === 'plan_update'",
         "togglePlanCollapsed",
         "planCollapsed: false",
@@ -128,12 +212,16 @@ def test_index_has_inline_plan_panel_and_status_styles() -> None:
         ".chat-plan-step.is-done",
         ".chat-plan-step.is-skipped",
         ".chat-plan-step.is-failed",
+        ".chat-plan-step.is-stale",
+        "chat-plan-step-meta",
         "function buildPlanPanelHtml",
         "ev.tool_name === 'update_plan'",
         "if (i === planAnchor)",
         "livePlanEl",
         "inner.insertBefore(existing, statusBar)",
         "statusBar.style.display = 'none'",
+        "step_timings",
+        "未更新",
     ):
         assert marker in html, marker
     # The separate right-hand rail is gone: the plan is anchored in the message stream.
@@ -252,6 +340,15 @@ def test_update_plan_streams_dedicated_event_no_card_no_task(tmp_path: Path) -> 
         assert plan_event["message"]["role"] == "tool"
         assert plan_event["message"]["tool_name"] == PLAN_TOOL_NAME
         assert plan_event["message"]["status"] == "done"
+        timings = plan_event["step_timings"]
+        assert len(timings) == 3
+        assert timings[0]["started_at"] is None
+        assert timings[0]["completed_at"] is not None
+        assert timings[0]["duration_ms"] is None
+        assert isinstance(timings[1]["started_at"], float)
+        assert timings[1]["completed_at"] is None
+        assert timings[1]["elapsed_ms"] >= 0
+        assert timings[2]["started_at"] is None
 
         # update_plan is UI metadata: no generic live tool card and no task bind.
         started = [ev.get("tool_name") for ev in events if ev.get("type") == "tool_start"]
@@ -271,6 +368,7 @@ def test_update_plan_streams_dedicated_event_no_card_no_task(tmp_path: Path) -> 
         assert payload["status"] == "success"
         assert payload["steps"] == VALID_STEPS
         assert payload["replaced"] is True
+        assert payload["step_timings"] == timings
         assert db.get_conversation(conv["id"])["turns"] == 1
     finally:
         runner.shutdown()
