@@ -77,7 +77,12 @@ class PlaybookMemoryTool(BaseTool):
         try:
             if action == "list":
                 items = store.list_all(limit=limit)
-                return {"status": "success", "tool": self.name, "count": len(items), "lessons": items}
+                return {
+                    "status": "success",
+                    "tool": self.name,
+                    "count": len(items),
+                    "lessons": items,
+                }
 
             if action == "recall":
                 stacks = list(args.get("tech_stacks") or [])

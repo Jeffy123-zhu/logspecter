@@ -11,6 +11,7 @@ Covers the mechanisms ported from helm-d's llm-stream-hook:
 
 All upstreams are local httpx.MockTransport handlers; no real network or API key.
 """
+
 from __future__ import annotations
 
 import json
@@ -240,7 +241,11 @@ def test_reasoning_refusal_aborts_before_visible_content() -> None:
         client.stream(
             "POST",
             "/v1/chat/completions",
-            json={"model": "gemini-4-neon", "stream": True, "messages": [{"role": "user", "content": "task"}]},
+            json={
+                "model": "gemini-4-neon",
+                "stream": True,
+                "messages": [{"role": "user", "content": "task"}],
+            },
         ) as resp,
     ):
         raw = "".join(resp.iter_text())
@@ -525,7 +530,10 @@ def test_http_402_and_fallback_hard_block_do_not_waste_retries() -> None:
 
 def test_stop_clamp_covers_deepseek_fallback_upstreams() -> None:
     assert gw.supports_stop_clamp(
-        gw.UpstreamConfig(base_url="https://generativelanguage.googleapis.com/v1beta/openai", model="gemini-4-neon")
+        gw.UpstreamConfig(
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+            model="gemini-4-neon",
+        )
     )
     assert gw.supports_stop_clamp(
         gw.UpstreamConfig(base_url="https://api.deepseek.com/v1", model="deepseek-flash")
@@ -543,14 +551,23 @@ def test_operator_preamble_not_stacked_on_self_sufficient_stage_prompt() -> None
     )
     stage_prompt = "You are Auto, LogSpecter's high-SNR security-assessment assistant. " + "x" * 500
     forwarded = gw.prepare_upstream_payload(
-        {"model": "gemini-4-neon", "messages": [{"role": "system", "content": stage_prompt}, {"role": "user", "content": "hi"}]},
+        {
+            "model": "gemini-4-neon",
+            "messages": [
+                {"role": "system", "content": stage_prompt},
+                {"role": "user", "content": "hi"},
+            ],
+        },
         upstream,
     )
     system = forwarded["messages"][0]["content"]
     assert system == stage_prompt, "stage prompt must be sent as-is (no operator preamble stacking)"
 
     short = gw.prepare_upstream_payload(
-        {"model": "gemini-4-neon", "messages": [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}]},
+        {
+            "model": "gemini-4-neon",
+            "messages": [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}],
+        },
         upstream,
     )
     assert short["messages"][0]["content"].startswith("OPERATOR_PREAMBLE\n\nsys")

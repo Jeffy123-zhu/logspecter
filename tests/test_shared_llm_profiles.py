@@ -4,6 +4,7 @@ Company databases keep findings/assets/conversations isolated, but provider
 profiles (Gemini / DeepSeek / Ollama) live in one shared sidecar store inside
 the programmes root. Existing per-company profiles are migrated once.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

@@ -14,7 +14,11 @@ from logspecter.platform.tools_ext.sarif_har_importer import SarifHarImporterToo
 
 def test_fold_tool_outputs_preserves_recent_two_rounds_and_folds_older() -> None:
     big_json = json.dumps(
-        {"status": "success", "tool": "asset_discover", "items": [{"host": f"h{i}.example.com"} for i in range(80)]}
+        {
+            "status": "success",
+            "tool": "asset_discover",
+            "items": [{"host": f"h{i}.example.com"} for i in range(80)],
+        }
     )
     msgs = [
         {"role": "system", "content": "sys"},
@@ -78,24 +82,77 @@ def test_finding_regression_diff_and_dedup(tmp_path: Path) -> None:
         eng_curr = db.create_engagement(name="curr", objective="current scan", target_paths=[])
 
         # Persistent (active in both) + duplicate in baseline
-        _insert_sample_finding(db, eng_base["id"], fp="b1", rule_id="r.auth", source="https://api.example.com/v1/users", verdict="CONFIRMED_VULN")
-        _insert_sample_finding(db, eng_base["id"], fp="b1_dup", rule_id="r.auth", source="https://api.example.com/v1/users", verdict="NEEDS_REVIEW")
-        _insert_sample_finding(db, eng_curr["id"], fp="c1", rule_id="r.auth", source="https://api.example.com/v1/users", verdict="CONFIRMED_VULN")
+        _insert_sample_finding(
+            db,
+            eng_base["id"],
+            fp="b1",
+            rule_id="r.auth",
+            source="https://api.example.com/v1/users",
+            verdict="CONFIRMED_VULN",
+        )
+        _insert_sample_finding(
+            db,
+            eng_base["id"],
+            fp="b1_dup",
+            rule_id="r.auth",
+            source="https://api.example.com/v1/users",
+            verdict="NEEDS_REVIEW",
+        )
+        _insert_sample_finding(
+            db,
+            eng_curr["id"],
+            fp="c1",
+            rule_id="r.auth",
+            source="https://api.example.com/v1/users",
+            verdict="CONFIRMED_VULN",
+        )
 
         # Resolved (active in base, missing in curr)
-        _insert_sample_finding(db, eng_base["id"], fp="b2", rule_id="r.old", source="https://api.example.com/v1/old", verdict="CONFIRMED_VULN")
+        _insert_sample_finding(
+            db,
+            eng_base["id"],
+            fp="b2",
+            rule_id="r.old",
+            source="https://api.example.com/v1/old",
+            verdict="CONFIRMED_VULN",
+        )
 
         # Regressed (FALSE_POSITIVE in base, active in curr)
-        _insert_sample_finding(db, eng_base["id"], fp="b3", rule_id="r.reg", source="https://api.example.com/v1/reg", verdict="FALSE_POSITIVE")
-        _insert_sample_finding(db, eng_curr["id"], fp="c3", rule_id="r.reg", source="https://api.example.com/v1/reg", verdict="CONFIRMED_VULN")
+        _insert_sample_finding(
+            db,
+            eng_base["id"],
+            fp="b3",
+            rule_id="r.reg",
+            source="https://api.example.com/v1/reg",
+            verdict="FALSE_POSITIVE",
+        )
+        _insert_sample_finding(
+            db,
+            eng_curr["id"],
+            fp="c3",
+            rule_id="r.reg",
+            source="https://api.example.com/v1/reg",
+            verdict="CONFIRMED_VULN",
+        )
 
         # New (only in curr)
-        _insert_sample_finding(db, eng_curr["id"], fp="c4", rule_id="r.new", source="https://api.example.com/v1/new", verdict="NEEDS_REVIEW")
+        _insert_sample_finding(
+            db,
+            eng_curr["id"],
+            fp="c4",
+            rule_id="r.new",
+            source="https://api.example.com/v1/new",
+            verdict="NEEDS_REVIEW",
+        )
 
         tool = FindingRegressionDiffTool()
         ctx = SimpleNamespace(db=db, workspace_root=tmp_path)
         res = tool.run(
-            {"action": "diff", "baseline_engagement_id": eng_base["id"], "current_engagement_id": eng_curr["id"]},
+            {
+                "action": "diff",
+                "baseline_engagement_id": eng_base["id"],
+                "current_engagement_id": eng_curr["id"],
+            },
             ctx,  # type: ignore[arg-type]
         )
         assert res["status"] == "success"
@@ -123,12 +180,19 @@ def test_sarif_and_har_importer_with_redaction_and_dedup(tmp_path: Path) -> None
                     "version": "2.1.0",
                     "runs": [
                         {
-                            "tool": {"driver": {"name": "Semgrep", "rules": [{"id": "py.sec.01", "name": "Hardcoded token"}]}},
+                            "tool": {
+                                "driver": {
+                                    "name": "Semgrep",
+                                    "rules": [{"id": "py.sec.01", "name": "Hardcoded token"}],
+                                }
+                            },
                             "results": [
                                 {
                                     "ruleId": "py.sec.01",
                                     "level": "error",
-                                    "message": {"text": "Found key sk-1234567890abcdef1234567890abcdef in config"},
+                                    "message": {
+                                        "text": "Found key sk-1234567890abcdef1234567890abcdef in config"
+                                    },
                                     "locations": [
                                         {
                                             "physicalLocation": {
@@ -159,7 +223,10 @@ def test_sarif_and_har_importer_with_redaction_and_dedup(tmp_path: Path) -> None
                                     "url": "https://app.example.com/api/v1/profile?id=1",
                                     "queryString": [{"name": "id", "value": "1"}],
                                 },
-                                "response": {"status": 200, "content": {"mimeType": "application/json"}},
+                                "response": {
+                                    "status": 200,
+                                    "content": {"mimeType": "application/json"},
+                                },
                             },
                             {
                                 "request": {
@@ -167,7 +234,10 @@ def test_sarif_and_har_importer_with_redaction_and_dedup(tmp_path: Path) -> None
                                     "url": "https://app.example.com/api/v1/profile?id=2",
                                     "queryString": [{"name": "id", "value": "2"}],
                                 },
-                                "response": {"status": 200, "content": {"mimeType": "application/json"}},
+                                "response": {
+                                    "status": 200,
+                                    "content": {"mimeType": "application/json"},
+                                },
                             },
                         ],
                     }
@@ -209,11 +279,12 @@ def test_long_text_tool_selection_capped_and_no_union_explosion(tmp_path: Path) 
     db = PlatformDB(tmp_path / "cap.db")
     try:
         agent = ChatAgent(db, ToolRunner(db, tmp_path / "ws", registry=DEFAULT_REGISTRY))
-        pasted_scope = (
-            "开始资产面评估 https://app.example.com 。\n"
-            + ("子域名枚举端口资产发现补丁代码审计证据假设报告汇总验证注入绕过poc idor " * 25)
+        pasted_scope = "开始资产面评估 https://app.example.com 。\n" + (
+            "子域名枚举端口资产发现补丁代码审计证据假设报告汇总验证注入绕过poc idor " * 25
         )
-        chosen, is_eng = agent._select_tools_for_turn({"id": "c-cap", "agent_type": "auto"}, pasted_scope)
+        chosen, is_eng = agent._select_tools_for_turn(
+            {"id": "c-cap", "agent_type": "auto"}, pasted_scope
+        )
         assert is_eng is False
         assert len(chosen) <= agent._MAX_TURN_TOOLS
         assert len(chosen) < 25
@@ -312,7 +383,12 @@ def test_fold_preserves_task_ids_and_continue_reuses_running_task(tmp_path: Path
             "status": "success",
             "tool": "list_tasks",
             "tasks": [
-                {"id": "eng-961d9b272b", "name": "Acme VDP Recon", "status": "running", "objective": "x" * 300}
+                {
+                    "id": "eng-961d9b272b",
+                    "name": "Acme VDP Recon",
+                    "status": "running",
+                    "objective": "x" * 300,
+                }
                 for _ in range(5)
             ],
         },
@@ -378,6 +454,3 @@ def test_asset_coverage_tracker_and_token_budget_brake(tmp_path: Path, monkeypat
         assert "alpha.example.com" not in cov
     finally:
         db.close()
-
-
-

@@ -212,7 +212,9 @@ class SelfUpgradeManager:
         )
 
     def _allowed_paths(self, root: Path, plugin_name: str) -> tuple[Path, Path]:
-        plugin_path = (root / "src" / "logspecter" / "platform" / "tools_ext" / f"{plugin_name}.py").resolve()
+        plugin_path = (
+            root / "src" / "logspecter" / "platform" / "tools_ext" / f"{plugin_name}.py"
+        ).resolve()
         test_path = (root / "tests" / f"test_plugin_{plugin_name}.py").resolve()
         ext_root = (root / "src" / "logspecter" / "platform" / "tools_ext").resolve()
         tests_root = (root / "tests").resolve()
@@ -233,7 +235,7 @@ class SelfUpgradeManager:
         cur_wt = ""
         for line in (wt_list.stdout or "").splitlines():
             if line.startswith("worktree "):
-                cur_wt = line[len("worktree "):].strip()
+                cur_wt = line[len("worktree ") :].strip()
             elif line.strip() == f"branch refs/heads/{branch}" and cur_wt:
                 self._run_cmd(["git", "worktree", "remove", "--force", cur_wt], cwd=self.repo_root)
                 cur_wt = ""
@@ -387,7 +389,9 @@ class SelfUpgradeManager:
         diff_text = diff_proc.stdout[:12000]
 
         status = "ready_for_approval" if all_passed else "failed"
-        error_msg = "" if all_passed else next((g.detail for g in gates if not g.passed), "gate failed")
+        error_msg = (
+            "" if all_passed else next((g.detail for g in gates if not g.passed), "gate failed")
+        )
 
         result = UpgradeStageResult(
             plugin_name=name,
@@ -623,7 +627,9 @@ class SelfUpgradeManager:
         diff_text = diff_proc.stdout[:12000]
 
         status = "ready_for_approval" if all_passed else "failed"
-        error_msg = "" if all_passed else next((g.detail for g in gates if not g.passed), "gate failed")
+        error_msg = (
+            "" if all_passed else next((g.detail for g in gates if not g.passed), "gate failed")
+        )
 
         result = UpgradeStageResult(
             plugin_name=name,

@@ -46,10 +46,7 @@ def _import_sarif(
     db: Any,
     max_items: int,
 ) -> dict[str, Any]:
-    existing_fps = {
-        str(f.get("fingerprint") or "")
-        for f in db.list_findings(engagement_id)
-    }
+    existing_fps = {str(f.get("fingerprint") or "") for f in db.list_findings(engagement_id)}
     imported = 0
     skipped = 0
     total_parsed = 0
@@ -58,7 +55,7 @@ def _import_sarif(
     for run in data.get("runs") or []:
         if not isinstance(run, dict):
             continue
-        driver = ((run.get("tool") or {}).get("driver") or {})
+        driver = (run.get("tool") or {}).get("driver") or {}
         tool_name = str(driver.get("name") or "sarif").strip()
         rules_meta: dict[str, dict[str, Any]] = {}
         for rule in driver.get("rules") or []:
@@ -82,10 +79,16 @@ def _import_sarif(
             level = str(res.get("level") or "warning").lower()
             props = res.get("properties") or {}
             raw_sev = str(props.get("severity") or _SARIF_LEVEL_TO_SEV.get(level, "medium")).lower()
-            severity = raw_sev if raw_sev in {"critical", "high", "medium", "low", "info"} else "medium"
+            severity = (
+                raw_sev if raw_sev in {"critical", "high", "medium", "low", "info"} else "medium"
+            )
 
             locs = res.get("locations") or []
-            phys = (locs[0].get("physicalLocation") or {}) if locs and isinstance(locs[0], dict) else {}
+            phys = (
+                (locs[0].get("physicalLocation") or {})
+                if locs and isinstance(locs[0], dict)
+                else {}
+            )
             uri = str((phys.get("artifactLocation") or {}).get("uri") or "unknown")
             region = phys.get("region") or {}
             line = int(region.get("startLine") or 1)
@@ -140,7 +143,7 @@ def _import_har(
     db: Any,
     max_items: int,
 ) -> dict[str, Any]:
-    entries = ((data.get("log") or {}).get("entries") or [])
+    entries = (data.get("log") or {}).get("entries") or []
     imported = 0
     skipped = 0
     seen_endpoints: set[str] = set()
@@ -261,7 +264,11 @@ class SarifHarImporterTool(BaseTool):
             target = _resolve_workspace_file(raw_path, ctx.workspace_root)
             data = json.loads(target.read_text(encoding="utf-8", errors="replace"))
             if not isinstance(data, dict):
-                return {"status": "error", "tool": self.name, "error": "文件内容不是合法 JSON 对象。"}
+                return {
+                    "status": "error",
+                    "tool": self.name,
+                    "error": "文件内容不是合法 JSON 对象。",
+                }
 
             detected = fmt
             if detected == "auto":
@@ -277,9 +284,13 @@ class SarifHarImporterTool(BaseTool):
                     }
 
             if detected == "sarif":
-                stats = _import_sarif(data, engagement_id=engagement_id, db=ctx.db, max_items=max_items)
+                stats = _import_sarif(
+                    data, engagement_id=engagement_id, db=ctx.db, max_items=max_items
+                )
             elif detected == "har":
-                stats = _import_har(data, engagement_id=engagement_id, db=ctx.db, max_items=max_items)
+                stats = _import_har(
+                    data, engagement_id=engagement_id, db=ctx.db, max_items=max_items
+                )
             else:
                 return {"status": "error", "tool": self.name, "error": f"不支持的格式: {detected}"}
 

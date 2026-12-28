@@ -46,7 +46,9 @@ def test_prefix_cache_system_prompt_stays_immutable_across_state_changes(tmp_pat
     db.upsert_inventory_assets(
         engagement_id=eng["id"],
         root_domain="example.com",
-        assets=[{"value": "api.example.com", "url": "https://api.example.com", "asset_type": "host"}],
+        assets=[
+            {"value": "api.example.com", "url": "https://api.example.com", "asset_type": "host"}
+        ],
         source_tool="asset_discover",
     )
 
@@ -73,9 +75,12 @@ def test_extract_cache_hit_tokens_across_providers() -> None:
     assert _extract_cache_hit_tokens(SimpleNamespace(prompt_cache_hit_tokens=18500)) == 18500
     assert _extract_cache_hit_tokens({"prompt_cache_hit_tokens": 9200}) == 9200
     # OpenAI / Gemini format
-    assert _extract_cache_hit_tokens(
-        SimpleNamespace(prompt_tokens_details=SimpleNamespace(cached_tokens=14200))
-    ) == 14200
+    assert (
+        _extract_cache_hit_tokens(
+            SimpleNamespace(prompt_tokens_details=SimpleNamespace(cached_tokens=14200))
+        )
+        == 14200
+    )
     assert _extract_cache_hit_tokens({"prompt_tokens_details": {"cached_tokens": 6400}}) == 6400
     # Anthropic format
     assert _extract_cache_hit_tokens({"cache_read_input_tokens": 7700}) == 7700
@@ -102,7 +107,9 @@ def test_fold_tool_outputs_respects_cache_preserve_threshold() -> None:
     assert len(folded[2]["content"]) < 700
 
 
-def test_passive_asset_intel_unconfigured_graceful(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_passive_asset_intel_unconfigured_graceful(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     for var in ("FOFA_EMAIL", "FOFA_KEY", "SHODAN_API_KEY", "QUAKE_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     tool = PassiveAssetIntelTool()
@@ -133,7 +140,14 @@ def test_passive_asset_intel_fofa_shodan_quake_dedup_and_persist(
                     "error": False,
                     "size": 2,
                     "results": [
-                        ["https://api.example.com", "1.2.3.4", "443", "https", "API Portal", "nginx"],
+                        [
+                            "https://api.example.com",
+                            "1.2.3.4",
+                            "443",
+                            "https",
+                            "API Portal",
+                            "nginx",
+                        ],
                         ["admin.example.com:8443", "1.2.3.5", "8443", "https", "Admin", "envoy"],
                     ],
                 },
@@ -166,7 +180,11 @@ def test_passive_asset_intel_fofa_shodan_quake_dedup_and_persist(
                             "port": 8080,
                             "service": {
                                 "name": "http",
-                                "http": {"host": "dev.example.com", "title": "Dev Console", "server": "caddy"},
+                                "http": {
+                                    "host": "dev.example.com",
+                                    "title": "Dev Console",
+                                    "server": "caddy",
+                                },
                             },
                         }
                     ],
@@ -186,7 +204,9 @@ def test_passive_asset_intel_fofa_shodan_quake_dedup_and_persist(
         target_paths=["example.com"],
         triage_engine="agent_recon",
     )
-    ctx = ToolContext(db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"])
+    ctx = ToolContext(
+        db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"]
+    )
 
     res = _MockPassiveTool().run({"domain": "example.com"}, ctx)
     assert res["status"] == "ok"
@@ -211,9 +231,14 @@ def test_passive_asset_intel_fofa_shodan_quake_dedup_and_persist(
 
 def test_smart_stage_model_routing_splits_tools_and_summary() -> None:
     # Active BOLA / recon / auto-verify turns -> DeepSeek (zero content_filter + 90% cache)
-    assert ChatAgent._should_prefer_deepseek_for_turn("启动双账号越权审计 dual_account_bola", []) is True
+    assert (
+        ChatAgent._should_prefer_deepseek_for_turn("启动双账号越权审计 dual_account_bola", [])
+        is True
+    )
     assert ChatAgent._should_prefer_deepseek_for_turn("对当前任务全量开扫", []) is True
-    assert ChatAgent._should_prefer_deepseek_for_turn("AI 自动验收所有 needs_human 线索", []) is True
+    assert (
+        ChatAgent._should_prefer_deepseek_for_turn("AI 自动验收所有 needs_human 线索", []) is True
+    )
     # Pure summary & next-step advice turns -> Gemini Primary
     assert ChatAgent._should_prefer_deepseek_for_turn("用大白话总结现状并给下一步建议", []) is False
     assert ChatAgent._should_prefer_deepseek_for_turn("目前进度怎么样，下一步怎么选", []) is False

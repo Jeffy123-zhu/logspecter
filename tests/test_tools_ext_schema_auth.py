@@ -28,8 +28,18 @@ OPENAPI_SPEC = {
                 "summary": "List users",
                 "tags": ["users"],
                 "parameters": [
-                    {"name": "page", "in": "query", "required": False, "schema": {"type": "integer"}},
-                    {"name": "tenant", "in": "header", "required": True, "schema": {"type": "string"}},
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": False,
+                        "schema": {"type": "integer"},
+                    },
+                    {
+                        "name": "tenant",
+                        "in": "header",
+                        "required": True,
+                        "schema": {"type": "string"},
+                    },
                 ],
                 "responses": {"200": {"description": "ok"}, "403": {"description": "denied"}},
             }
@@ -61,9 +71,7 @@ GRAPHQL_SCHEMA = {
                         },
                         {
                             "name": "user",
-                            "args": [
-                                {"name": "id", "type": {"name": "ID", "kind": "SCALAR"}}
-                            ],
+                            "args": [{"name": "id", "type": {"name": "ID", "kind": "SCALAR"}}],
                             "type": {"name": "User", "kind": "OBJECT"},
                         },
                     ],
@@ -74,9 +82,7 @@ GRAPHQL_SCHEMA = {
                     "fields": [
                         {
                             "name": "deleteUser",
-                            "args": [
-                                {"name": "id", "type": {"name": "ID", "kind": "SCALAR"}}
-                            ],
+                            "args": [{"name": "id", "type": {"name": "ID", "kind": "SCALAR"}}],
                             "type": {"name": "Boolean", "kind": "SCALAR"},
                         }
                     ],
@@ -110,9 +116,7 @@ def test_schema_parse_openapi_and_graphql(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(
         sp_mod.SchemaParseTool,
         "_build_client",
-        lambda self, *, timeout: httpx_mod.AsyncClient(
-            transport=transport, follow_redirects=True
-        ),
+        lambda self, *, timeout: httpx_mod.AsyncClient(transport=transport, follow_redirects=True),
     )
 
     db, runner = _runner(tmp_path)
@@ -182,9 +186,7 @@ def test_auth_matrix_classification_and_secret_redaction(tmp_path, monkeypatch) 
     monkeypatch.setattr(
         am_mod.AuthMatrixTool,
         "_build_client",
-        lambda self, *, timeout: httpx_mod.AsyncClient(
-            transport=transport, follow_redirects=False
-        ),
+        lambda self, *, timeout: httpx_mod.AsyncClient(transport=transport, follow_redirects=False),
     )
 
     db, runner = _runner(tmp_path)

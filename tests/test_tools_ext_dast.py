@@ -335,8 +335,7 @@ def test_asset_discover_probe_from_inventory_pages_unprobed_hosts(
         input_hosts = str(kwargs.get("input") or "").split()
         seen_inputs.append(input_hosts)
         lines = [
-            json.dumps({"url": f"http://{h}/", "input": h, "status_code": 200})
-            for h in input_hosts
+            json.dumps({"url": f"http://{h}/", "input": h, "status_code": 200}) for h in input_hosts
         ]
         return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(lines) + "\n", stderr="")
 
@@ -411,7 +410,10 @@ def test_asset_discover_deep_mode_degrades_without_optional_binaries(
             return subprocess.CompletedProcess(cmd, 0, stdout="api.example.com\n", stderr="")
         if exe == "httpx":
             return subprocess.CompletedProcess(
-                cmd, 0, stdout=json.dumps({"url": "https://api.example.com", "status_code": 200}) + "\n", stderr=""
+                cmd,
+                0,
+                stdout=json.dumps({"url": "https://api.example.com", "status_code": 200}) + "\n",
+                stderr="",
             )
         raise AssertionError(f"unexpected command: {cmd}")
 
@@ -457,6 +459,7 @@ def test_oast_observer_callback_generation_polling_and_redaction(
     oast_mod.reset_manager()
     proc = _FakeInteractshProc(["[INF] abcdefghijklmnopqrst.oast.pro"])
     monkeypatch.setattr(oast_mod, "_spawn_client", lambda cmd: proc)
+    monkeypatch.setattr(oast_mod, "resolve_binary", lambda *args, **kwargs: "interactsh-client")
     monkeypatch.setattr(oast_mod.OastObserverTool, "is_installed", lambda self: True)
     monkeypatch.setattr(oast_mod.OastObserverTool, "missing_binaries", lambda self: [])
 
@@ -541,9 +544,7 @@ def test_param_probe_adaptive_throttle_on_429(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(
         pp_mod.ParamProbeTool,
         "_build_async_client",
-        lambda self, *, timeout: httpx_mod.AsyncClient(
-            transport=transport, follow_redirects=False
-        ),
+        lambda self, *, timeout: httpx_mod.AsyncClient(transport=transport, follow_redirects=False),
     )
 
     db, runner = _runner(tmp_path, "pp_throttle.db")
@@ -586,9 +587,7 @@ def test_param_probe_external_wordlist_ffuf_paths_and_arjun_params(
     monkeypatch.setattr(
         pp_mod.ParamProbeTool,
         "_build_async_client",
-        lambda self, *, timeout: httpx_mod.AsyncClient(
-            transport=transport, follow_redirects=False
-        ),
+        lambda self, *, timeout: httpx_mod.AsyncClient(transport=transport, follow_redirects=False),
     )
 
     wordlist = tmp_path / "assetnote-api.txt"
@@ -673,7 +672,9 @@ def test_param_probe_external_wordlist_ffuf_paths_and_arjun_params(
         )
         assert res["status"] == "success"
         assert res["rate_limit_rps"] == 15.0
-        assert res["external_wordlist"]["loaded"] == 2  # /api/v2/adminã€/admin/exportï¼ˆ/health å·²è¢«å†…ç½®å­—å…¸è¦†ç›–ï¼‰
+        assert (
+            res["external_wordlist"]["loaded"] == 2
+        )  # /api/v2/adminã€/admin/exportï¼ˆ/health å·²è¢«å†…ç½®å­—å…¸è¦†ç›–ï¼‰
         assert res["dictionary_size"] == 152
         deep = res["deep_scan"]
         assert deep["enabled"] is True
@@ -697,7 +698,11 @@ def test_param_probe_external_wordlist_ffuf_paths_and_arjun_params(
         assert admin_route["param_methods"]["JSON"] == ["trace_id"]
         ffuf_cmd = next(v for k, v in captured.items() if "ffuf" in k)
         arjun_cmd = captured["arjun_cmd"]
-        assert "-ac" in ffuf_cmd and "-of" in ffuf_cmd and ffuf_cmd[ffuf_cmd.index("-of") + 1] == "json"
+        assert (
+            "-ac" in ffuf_cmd
+            and "-of" in ffuf_cmd
+            and ffuf_cmd[ffuf_cmd.index("-of") + 1] == "json"
+        )
         assert "-rate" in ffuf_cmd and ffuf_cmd[ffuf_cmd.index("-rate") + 1] == "50"
         assert "-oJ" in arjun_cmd and "-m" in arjun_cmd
         # 每个方法必须独立运行（arjun 的 -m 只接受单个方法）；2 个端点 × 3 方法
@@ -757,9 +762,7 @@ def test_nuclei_targeted_custom_templates_dir_argument_env_and_validation(
 
         # çŽ¯å¢ƒå˜é‡å…œåº•é…ç½®
         monkeypatch.setenv("LOGSPECTER_NUCLEI_CUSTOM_TEMPLATES", str(templates_dir))
-        env_res = asyncio.run(
-            runner.execute("nuclei_targeted", {"target": "https://example.com"})
-        )
+        env_res = asyncio.run(runner.execute("nuclei_targeted", {"target": "https://example.com"}))
         assert env_res["status"] == "success"
         assert str(templates_dir.resolve()) in captured[-1]
 
@@ -781,9 +784,7 @@ def test_nuclei_targeted_custom_templates_dir_argument_env_and_validation(
         db.close()
 
 
-def test_http_replay_curl_har_export_and_oast_placeholder(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_http_replay_curl_har_export_and_oast_placeholder(tmp_path: Path, monkeypatch) -> None:
     httpx_mod = load_httpx()
     seen_hosts: list[str] = []
 
@@ -924,5 +925,7 @@ def test_registry_contains_oast_observer_and_new_params() -> None:
         assert spec is not None
     assert "deep_mode" in DEFAULT_REGISTRY.get("asset_discover").parameters["properties"]
     assert "deep_scan" in DEFAULT_REGISTRY.get("param_probe").parameters["properties"]
-    assert "custom_templates_dir" in DEFAULT_REGISTRY.get("nuclei_targeted").parameters["properties"]
+    assert (
+        "custom_templates_dir" in DEFAULT_REGISTRY.get("nuclei_targeted").parameters["properties"]
+    )
     assert "export_format" in DEFAULT_REGISTRY.get("http_replay").parameters["properties"]

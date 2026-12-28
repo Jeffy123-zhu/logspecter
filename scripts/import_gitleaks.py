@@ -11,14 +11,15 @@ Conversion decisions:
     so they never fire by default (they are high-noise without a vendor context).
   * Rules whose id already exists in the built-in packs are skipped to avoid override surprises.
 """
+
 from __future__ import annotations
 
-import json
 import re
 import sys
-import tomllib
 import urllib.request
 from pathlib import Path
+
+import tomllib
 
 RULES_DIR = Path(__file__).resolve().parent.parent / "src" / "logspecter" / "rules"
 UPSTREAM = "https://raw.githubusercontent.com/gitleaks/gitleaks/master/config/gitleaks.toml"

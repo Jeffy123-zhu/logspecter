@@ -80,7 +80,11 @@ def test_autopilot_multi_round_director_relay_and_stop(tmp_path: Path) -> None:
                     "plain_summary": "全部检查完毕，未发现越权漏洞。",
                 }
             return SimpleNamespace(
-                choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(payload, ensure_ascii=False)))],
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(content=json.dumps(payload, ensure_ascii=False))
+                    )
+                ],
                 usage=SimpleNamespace(prompt_tokens=900, completion_tokens=150),
             )
 
@@ -98,10 +102,17 @@ def test_autopilot_multi_round_director_relay_and_stop(tmp_path: Path) -> None:
             db.upsert_inventory_assets(
                 engagement_id=eng["id"],
                 root_domain="example.com",
-                assets=[{"value": f"host{round_no}.example.com", "url": f"https://host{round_no}.example.com"}],
+                assets=[
+                    {
+                        "value": f"host{round_no}.example.com",
+                        "url": f"https://host{round_no}.example.com",
+                    }
+                ],
                 source_tool="asset_discover",
             )
-            msg = db.add_message(cid, role="assistant", content=f"Executor round {round_no} done.", route="FALLBACK")
+            msg = db.add_message(
+                cid, role="assistant", content=f"Executor round {round_no} done.", route="FALLBACK"
+            )
             yield {"type": "assistant_message", "message": msg}
             yield {
                 "type": "done",
@@ -114,7 +125,9 @@ def test_autopilot_multi_round_director_relay_and_stop(tmp_path: Path) -> None:
 
     async def _collect() -> list[dict[str, Any]]:
         out = []
-        async for ev in pilot.run_stream(conv["id"], "开始全自动测绘", AutoPilotConfig(max_rounds=4)):
+        async for ev in pilot.run_stream(
+            conv["id"], "开始全自动测绘", AutoPilotConfig(max_rounds=4)
+        ):
             out.append(ev)
         return out
 
@@ -161,7 +174,9 @@ def test_autopilot_stall_brake_and_budget_brake(tmp_path: Path) -> None:
 
         async def handle_turn_stream(self, cid: str, text: str) -> AsyncIterator[dict[str, Any]]:
             self.calls += 1
-            msg = db.add_message(cid, role="assistant", content="No new findings.", route="FALLBACK")
+            msg = db.add_message(
+                cid, role="assistant", content="No new findings.", route="FALLBACK"
+            )
             yield {"type": "assistant_message", "message": msg}
             yield {
                 "type": "done",
@@ -177,13 +192,22 @@ def test_autopilot_stall_brake_and_budget_brake(tmp_path: Path) -> None:
     async def _run(p: AutoPilotOrchestrator, cfg: AutoPilotConfig) -> list[dict[str, Any]]:
         return [ev async for ev in p.run_stream(conv["id"], "go", cfg)]
 
-    evs1 = asyncio.run(_run(pilot1, AutoPilotConfig(max_rounds=5, max_stalled_rounds=2, token_budget=500_000)))
+    evs1 = asyncio.run(
+        _run(pilot1, AutoPilotConfig(max_rounds=5, max_stalled_rounds=2, token_budget=500_000))
+    )
     assert agent1.calls == 2
-    assert "连续 2 轮无新增" in [e for e in evs1 if e.get("type") == "done"][-1]["autopilot"]["stop_reason"]
+    assert (
+        "连续 2 轮无新增"
+        in [e for e in evs1 if e.get("type") == "done"][-1]["autopilot"]["stop_reason"]
+    )
 
     # 2. Token budget brake: stops after 1 round when turn exceeds budget
     agent2 = _NoProgressAgent(turn_tokens=40_000)
     pilot2 = AutoPilotOrchestrator(db, agent2)  # type: ignore[arg-type]
-    evs2 = asyncio.run(_run(pilot2, AutoPilotConfig(max_rounds=5, max_stalled_rounds=4, token_budget=30_000)))
+    evs2 = asyncio.run(
+        _run(pilot2, AutoPilotConfig(max_rounds=5, max_stalled_rounds=4, token_budget=30_000))
+    )
     assert agent2.calls == 1
-    assert "预算上限" in [e for e in evs2 if e.get("type") == "done"][-1]["autopilot"]["stop_reason"]
+    assert (
+        "预算上限" in [e for e in evs2 if e.get("type") == "done"][-1]["autopilot"]["stop_reason"]
+    )

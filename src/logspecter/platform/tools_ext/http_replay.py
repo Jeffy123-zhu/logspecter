@@ -58,10 +58,31 @@ _WALL_TIMEOUT_DEFAULT = 25.0
 _WALL_TIMEOUT_MAX = 25.0
 _MAX_RESPONSE_BYTES = 1_572_864  # 1.5 MB streaming cap per response
 _STREAM_CHUNK_SIZE = 16384
-_EXTERNAL_JS_RE = re.compile(
-    r"""<script\b[^>]*\bsrc\s*=\s*["']([^"']+\.m?js(?:[?#][^"']*)?)["']""",
+_SCRIPT_TAG_RE = re.compile(r"<script\b[^>]{0,4096}>", re.IGNORECASE)
+_SCRIPT_SRC_RE = re.compile(
+    r"""\bsrc\s*=\s*(?:"([^"]{1,2048})"|'([^']{1,2048})'|([^\s>]{1,2048}))""",
     re.IGNORECASE,
 )
+
+
+def extract_external_js_sources(raw_html: str) -> list[str]:
+    """Return script ``src`` values that point to JavaScript bundles."""
+    found: list[str] = []
+    if not raw_html:
+        return found
+    for tag_match in _SCRIPT_TAG_RE.finditer(raw_html):
+        attr_match = _SCRIPT_SRC_RE.search(tag_match.group(0))
+        if attr_match is None:
+            continue
+        raw_src = (attr_match.group(1) or attr_match.group(2) or attr_match.group(3) or "").strip()
+        if not raw_src or raw_src.startswith("data:"):
+            continue
+        path_only = raw_src.split("#", 1)[0].split("?", 1)[0].lower()
+        if not path_only.endswith((".js", ".mjs")):
+            continue
+        if raw_src not in found:
+            found.append(raw_src)
+    return found
 
 
 def load_httpx() -> Any:
@@ -339,10 +360,7 @@ class HttpReplayTool(BaseTool):
         if not raw_html:
             return []
         found: list[str] = []
-        for match in _EXTERNAL_JS_RE.finditer(raw_html):
-            raw_src = match.group(1).strip()
-            if not raw_src or raw_src.startswith("data:"):
-                continue
+        for raw_src in extract_external_js_sources(raw_html):
             resolved = self.redact_text(urljoin(page_url, raw_src))
             if resolved and resolved not in found:
                 found.append(resolved)

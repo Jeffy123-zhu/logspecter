@@ -50,17 +50,51 @@ class RaceConditionProbeTool(BaseTool):
         "properties": {
             "url": {"type": "string", "description": "Single authorized http(s) endpoint"},
             "method": {"type": "string", "enum": sorted(_ALLOWED_METHODS), "default": "POST"},
-            "headers": {"type": "object", "default": {}, "description": "Request headers (values never echoed)"},
+            "headers": {
+                "type": "object",
+                "default": {},
+                "description": "Request headers (values never echoed)",
+            },
             "body": {"type": "string", "default": ""},
-            "concurrency": {"type": "integer", "default": 8, "description": "Requests released together (2-10)"},
+            "concurrency": {
+                "type": "integer",
+                "default": 8,
+                "description": "Requests released together (2-10)",
+            },
             "expected_max_successes": {"type": "integer", "default": 1},
-            "success_statuses": {"type": "array", "items": {"type": "integer"}, "default": [], "description": "Empty = all 2xx"},
-            "success_body_contains": {"type": "array", "items": {"type": "string"}, "default": [], "description": "All substrings must appear for a response to count as success"},
-            "write_mode": {"type": "string", "enum": ["block", "probe", "allow"], "default": "block"},
+            "success_statuses": {
+                "type": "array",
+                "items": {"type": "integer"},
+                "default": [],
+                "description": "Empty = all 2xx",
+            },
+            "success_body_contains": {
+                "type": "array",
+                "items": {"type": "string"},
+                "default": [],
+                "description": "All substrings must appear for a response to count as success",
+            },
+            "write_mode": {
+                "type": "string",
+                "enum": ["block", "probe", "allow"],
+                "default": "block",
+            },
             "approval_token": {"type": "string", "default": ""},
-            "timeout": {"type": "number", "default": 10.0, "description": "Per-request timeout (2-20s)"},
-            "wall_timeout": {"type": "number", "default": 30.0, "description": "Whole batch wall-clock cap (5-40s)"},
-            "baseline": {"type": "boolean", "default": True, "description": "For safe methods only: send one sequential baseline before the batch"},
+            "timeout": {
+                "type": "number",
+                "default": 10.0,
+                "description": "Per-request timeout (2-20s)",
+            },
+            "wall_timeout": {
+                "type": "number",
+                "default": 30.0,
+                "description": "Whole batch wall-clock cap (5-40s)",
+            },
+            "baseline": {
+                "type": "boolean",
+                "default": True,
+                "description": "For safe methods only: send one sequential baseline before the batch",
+            },
         },
         "required": ["url"],
     }
@@ -68,31 +102,50 @@ class RaceConditionProbeTool(BaseTool):
     def _build_client(self, *, timeout: float) -> Any:
         httpx_mod = load_httpx()
         return httpx_mod.AsyncClient(
-            timeout=httpx_mod.Timeout(connect=min(5.0, timeout), read=timeout, write=min(8.0, timeout), pool=timeout),
-            follow_redirects=False, trust_env=False,
+            timeout=httpx_mod.Timeout(
+                connect=min(5.0, timeout), read=timeout, write=min(8.0, timeout), pool=timeout
+            ),
+            follow_redirects=False,
+            trust_env=False,
             limits=httpx_mod.Limits(max_connections=20, max_keepalive_connections=20),
             headers={"User-Agent": "LogSpecter-RaceProbe/1.0"},
         )
 
-    def _gate(self, method: str, body: str, args: dict[str, Any], ctx: ToolContext, url: str) -> tuple[bool, str, str]:
+    def _gate(
+        self, method: str, body: str, args: dict[str, Any], ctx: ToolContext, url: str
+    ) -> tuple[bool, str, str]:
         if method not in _WRITE_METHODS:
             return True, "", ""
         mode = str(args.get("write_mode") or "block").strip().lower()
         if mode == "block":
-            return False, "write_mode=block：写方法需用 write_mode=probe（body<=64字节）或人工审批 allow", "blocked_by_policy"
+            return (
+                False,
+                "write_mode=block：写方法需用 write_mode=probe（body<=64字节）或人工审批 allow",
+                "blocked_by_policy",
+            )
         if mode == "probe":
             raw = body.encode("utf-8")
             if len(raw) > 64:
                 return False, "write_mode=probe 只允许 <=64 字节的探针 body", "blocked_by_policy"
             if "{{vault:" in body or "{{" in body:
-                return False, "probe 模式不允许模板/vault 句柄，请使用真实短探针值", "blocked_by_policy"
+                return (
+                    False,
+                    "probe 模式不允许模板/vault 句柄，请使用真实短探针值",
+                    "blocked_by_policy",
+                )
             return True, "", ""
         if mode == "allow":
             token = str(args.get("approval_token") or "").strip()
             engagement_id = str(ctx.engagement_id or "")
             if not engagement_id:
-                return False, "write_mode=allow 必须绑定评估任务且提供一次性 approval_token", "blocked_by_policy"
-            ok, reason = APPROVALS.verify(token, engagement_id=engagement_id, method=method, target=url)
+                return (
+                    False,
+                    "write_mode=allow 必须绑定评估任务且提供一次性 approval_token",
+                    "blocked_by_policy",
+                )
+            ok, reason = APPROVALS.verify(
+                token, engagement_id=engagement_id, method=method, target=url
+            )
             if not ok:
                 return False, f"write_mode=allow 审批失败：{reason}", "blocked_by_policy"
             return True, "", ""
@@ -108,9 +161,15 @@ class RaceConditionProbeTool(BaseTool):
         timeout = clamp_float(args.get("timeout"), 10.0, 2.0, 20.0)
         wall = clamp_float(args.get("wall_timeout"), 30.0, 5.0, 40.0)
         raw_statuses = args.get("success_statuses")
-        success_statuses = {int(x) for x in raw_statuses if str(x).lstrip("-").isdigit()} if isinstance(raw_statuses, list) and raw_statuses else set(range(200, 300))
+        success_statuses = (
+            {int(x) for x in raw_statuses if str(x).lstrip("-").isdigit()}
+            if isinstance(raw_statuses, list) and raw_statuses
+            else set(range(200, 300))
+        )
         contains = [str(x) for x in (args.get("success_body_contains") or []) if str(x)]
-        content = body.encode("utf-8") if body and method not in {"GET", "HEAD", "OPTIONS"} else None
+        content = (
+            body.encode("utf-8") if body and method not in {"GET", "HEAD", "OPTIONS"} else None
+        )
 
         def is_success(resp: dict[str, Any]) -> bool:
             if not resp.get("ok") or int(resp.get("status_code") or 0) not in success_statuses:
@@ -122,16 +181,37 @@ class RaceConditionProbeTool(BaseTool):
         baseline: dict[str, Any] | None = None
         async with self._build_client(timeout=timeout) as client:
             if method not in _WRITE_METHODS and bool(args.get("baseline", True)):
-                b = await http_exchange(client, method, url, headers=headers, content=content, timeout=timeout, max_bytes=65_536)
+                b = await http_exchange(
+                    client,
+                    method,
+                    url,
+                    headers=headers,
+                    content=content,
+                    timeout=timeout,
+                    max_bytes=65_536,
+                )
                 baseline = {
-                    "ok": bool(b.get("ok")), "status_code": int(b.get("status_code") or 0),
-                    "body_sha256": b.get("body_sha256", ""), "length": b.get("length", 0),
-                    "elapsed_ms": b.get("elapsed_ms", 0), "success": is_success(b), "error": b.get("error", ""),
+                    "ok": bool(b.get("ok")),
+                    "status_code": int(b.get("status_code") or 0),
+                    "body_sha256": b.get("body_sha256", ""),
+                    "length": b.get("length", 0),
+                    "elapsed_ms": b.get("elapsed_ms", 0),
+                    "success": is_success(b),
+                    "error": b.get("error", ""),
                 }
             gate = asyncio.Event()
+
             async def worker() -> dict[str, Any]:
                 await gate.wait()
-                return await http_exchange(client, method, url, headers=headers, content=content, timeout=timeout, max_bytes=32_768)
+                return await http_exchange(
+                    client,
+                    method,
+                    url,
+                    headers=headers,
+                    content=content,
+                    timeout=timeout,
+                    max_bytes=32_768,
+                )
 
             tasks = [asyncio.create_task(worker()) for _ in range(concurrency)]
             await asyncio.sleep(0)
@@ -151,17 +231,28 @@ class RaceConditionProbeTool(BaseTool):
         rows: list[dict[str, Any]] = []
         for i, resp in enumerate(responses):
             st = int(resp.get("status_code") or 0) if resp.get("ok") else 0
-            sig = (str(st) + ":" + str(resp.get("body_sha256") or "")[:12]) if resp.get("ok") else "error"
-            status_counts[str(st) if st else "error"] = status_counts.get(str(st) if st else "error", 0) + 1
+            sig = (
+                (str(st) + ":" + str(resp.get("body_sha256") or "")[:12])
+                if resp.get("ok")
+                else "error"
+            )
+            status_counts[str(st) if st else "error"] = (
+                status_counts.get(str(st) if st else "error", 0) + 1
+            )
             sig_counts[sig] = sig_counts.get(sig, 0) + 1
-            rows.append({
-                "index": i, "status_code": st, "ok": is_success(resp),
-                "body_sha256": resp.get("body_sha256", ""), "length": resp.get("length", 0),
-                "elapsed_ms": resp.get("elapsed_ms", 0),
-                "headers": redact_headers_for_output(self.redact_text, resp.get("headers")),
-                "snippet": self.redact_text(str(resp.get("text") or "")[:240]),
-                "error": resp.get("error", ""),
-            })
+            rows.append(
+                {
+                    "index": i,
+                    "status_code": st,
+                    "ok": is_success(resp),
+                    "body_sha256": resp.get("body_sha256", ""),
+                    "length": resp.get("length", 0),
+                    "elapsed_ms": resp.get("elapsed_ms", 0),
+                    "headers": redact_headers_for_output(self.redact_text, resp.get("headers")),
+                    "snippet": self.redact_text(str(resp.get("text") or "")[:240]),
+                    "error": resp.get("error", ""),
+                }
+            )
         ok_rows = [r for r in rows if r["status_code"]]
         success_rows = [r for r in rows if r["ok"]]
         success_count = len(success_rows)
@@ -173,11 +264,20 @@ class RaceConditionProbeTool(BaseTool):
         else:
             verdict = "no_race_observed"
         return {
-            "url": url, "method": method, "baseline": baseline, "concurrency": concurrency,
-            "batch_wall_ms": batch_ms, "total_elapsed_ms": int((time.perf_counter() - started) * 1000),
-            "status_counts": status_counts, "distinct_response_signatures": len(sig_counts),
-            "signature_counts": sig_counts, "responses_ok": len(ok_rows), "success_count": success_count,
-            "expected_max_successes": expected_max, "candidate": candidate, "verdict": verdict,
+            "url": url,
+            "method": method,
+            "baseline": baseline,
+            "concurrency": concurrency,
+            "batch_wall_ms": batch_ms,
+            "total_elapsed_ms": int((time.perf_counter() - started) * 1000),
+            "status_counts": status_counts,
+            "distinct_response_signatures": len(sig_counts),
+            "signature_counts": sig_counts,
+            "responses_ok": len(ok_rows),
+            "success_count": success_count,
+            "expected_max_successes": expected_max,
+            "candidate": candidate,
+            "verdict": verdict,
             "responses": rows,
             "synchronization": "asyncio.Event barrier + httpx shared pool (HTTP/1.1); not single-packet H2",
         }
@@ -185,35 +285,72 @@ class RaceConditionProbeTool(BaseTool):
     def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         url = str(args.get("url") or "").strip()
         if not valid_http_url(url):
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "url 必须是合法 http(s) 地址"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "url 必须是合法 http(s) 地址",
+            }
         method = str(args.get("method") or "POST").strip().upper()
         if method not in _ALLOWED_METHODS:
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": f"不支持的方法: {method}"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": f"不支持的方法: {method}",
+            }
         body = str(args.get("body") or "")
         allowed, reason, _blocked_status = self._gate(method, body, args, ctx, url)
         if not allowed:
             return {
-                "status": "blocked_by_policy", "tool": self.name, "exit_code": 3,
-                "blocked_by_policy": True, "reason": reason, "write_mode": str(args.get("write_mode") or "block"),
+                "status": "blocked_by_policy",
+                "tool": self.name,
+                "exit_code": 3,
+                "blocked_by_policy": True,
+                "reason": reason,
+                "write_mode": str(args.get("write_mode") or "block"),
                 "findings_count": 0,
             }
         try:
             result = asyncio.run(self._run_batch(args, ctx))
         except asyncio.TimeoutError:
-            return {"status": "timeout", "tool": self.name, "exit_code": 124, "error": "竞态批次超过 wall_timeout，已中止", "findings_count": 0}
+            return {
+                "status": "timeout",
+                "tool": self.name,
+                "exit_code": 124,
+                "error": "竞态批次超过 wall_timeout，已中止",
+                "findings_count": 0,
+            }
         out = {
-            "status": "success", "tool": self.name, **result,
-            "write_mode": str(args.get("write_mode") or "block") if method in _WRITE_METHODS else "read_only",
+            "status": "success",
+            "tool": self.name,
+            **result,
+            "write_mode": str(args.get("write_mode") or "block")
+            if method in _WRITE_METHODS
+            else "read_only",
             "header_names": header_names(args.get("headers")),
             "findings_count": 1 if result["candidate"] else 0,
         }
         if result["candidate"]:
             record_weak_signal(
-                ctx, tool=self.name, signal_type="race_condition_candidate", location=url,
+                ctx,
+                tool=self.name,
+                signal_type="race_condition_candidate",
+                location=url,
                 summary=f"{method} {urlparse(url).path or '/'} -> {result['success_count']} successes in one synchronized batch (expected <= {result['expected_max_successes']})",
-                evidence={"method": method, "url": url, "concurrency": result["concurrency"], "success_count": result["success_count"], "status_counts": result["status_counts"], "batch_wall_ms": result["batch_wall_ms"]},
+                evidence={
+                    "method": method,
+                    "url": url,
+                    "concurrency": result["concurrency"],
+                    "success_count": result["success_count"],
+                    "status_counts": result["status_counts"],
+                    "batch_wall_ms": result["batch_wall_ms"],
+                },
             )
         out["next_tool_hints"] = [
-            {"tool": "record_weak_signal" if not result["candidate"] else "update_hypothesis", "reason": "候选已写入弱信号时请把它转成可证伪假设；用更低并发重复单点确认业务不变量，再由 Critic 审核。"},
+            {
+                "tool": "record_weak_signal" if not result["candidate"] else "update_hypothesis",
+                "reason": "候选已写入弱信号时请把它转成可证伪假设；用更低并发重复单点确认业务不变量，再由 Critic 审核。",
+            },
         ]
         return out

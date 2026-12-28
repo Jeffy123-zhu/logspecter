@@ -93,12 +93,9 @@ def _render_icon_png(size: int) -> bytes:
 
             gx = int((x + 0.5 - ox) // cell)
             gy = int((y + 0.5 - oy) // cell)
-            is_fg = (
-                0 <= gy < 7
-                and (
-                    (0 <= gx < 5 and _GLYPH_L[gy][gx] == "1")
-                    or (7 <= gx < 12 and _GLYPH_S[gy][gx - 7] == "1")
-                )
+            is_fg = 0 <= gy < 7 and (
+                (0 <= gx < 5 and _GLYPH_L[gy][gx] == "1")
+                or (7 <= gx < 12 and _GLYPH_S[gy][gx - 7] == "1")
             )
 
             if is_fg:

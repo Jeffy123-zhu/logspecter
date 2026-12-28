@@ -239,7 +239,9 @@ class SchemaParseTool(BaseTool):
                 # 1) 显式 "security": [] -> 覆盖全局鉴权，真正允许匿名访问 (anonymous_explicit)
                 # 2) 省略 "security" 且存在全局 security -> 继承全局认证 (inherited_global)
                 # 3) 显式指定非空 security -> 显式鉴权方案 (explicit_scheme)
-                has_op_security = "security" in operation and isinstance(operation.get("security"), list)
+                has_op_security = "security" in operation and isinstance(
+                    operation.get("security"), list
+                )
                 if has_op_security and len(operation["security"]) == 0:
                     auth_mode = "anonymous_explicit"
                     effective_security: list[Any] = []
@@ -458,7 +460,9 @@ class SchemaParseTool(BaseTool):
                                     "method": ep_method,
                                     "path": ep_path,
                                     "auth_mode": ep.get("auth_mode") or "",
-                                    "params": [p.get("name") for p in (ep.get("params") or [])[:12]],
+                                    "params": [
+                                        p.get("name") for p in (ep.get("params") or [])[:12]
+                                    ],
                                 },
                             }
                         )

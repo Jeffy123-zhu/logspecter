@@ -24,7 +24,11 @@ def normalize_finding_key(finding: dict[str, Any]) -> tuple[str, str]:
     else:
         path = raw_source.replace("\\", "/")
 
-    rule = str(finding.get("rule_id") or finding.get("finding_type") or finding.get("rule_name") or "").strip().lower()
+    rule = (
+        str(finding.get("rule_id") or finding.get("finding_type") or finding.get("rule_name") or "")
+        .strip()
+        .lower()
+    )
     param = str(finding.get("json_path") or "").strip().lower()
     readable = f"{host}|{path}|{rule}|{param}"
     digest = hashlib.sha256(readable.encode("utf-8")).hexdigest()[:16]
@@ -124,7 +128,11 @@ class FindingRegressionDiffTool(BaseTool):
         limit = max(1, min(200, int(args.get("limit") or 50)))
 
         if not curr_id:
-            return {"status": "error", "tool": self.name, "error": "current_engagement_id 不能为空。"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "error": "current_engagement_id 不能为空。",
+            }
 
         curr_raw = ctx.db.list_findings(curr_id)
         curr_map, curr_dups = _collapse_by_fingerprint(curr_raw)
@@ -144,7 +152,11 @@ class FindingRegressionDiffTool(BaseTool):
         if action != "diff":
             return {"status": "error", "tool": self.name, "error": f"未知 action: {action}"}
         if not base_id:
-            return {"status": "error", "tool": self.name, "error": "action=diff 需要 baseline_engagement_id。"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "error": "action=diff 需要 baseline_engagement_id。",
+            }
 
         base_raw = ctx.db.list_findings(base_id)
         base_map, base_dups = _collapse_by_fingerprint(base_raw)

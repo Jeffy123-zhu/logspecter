@@ -53,9 +53,7 @@ _NON_PY_ROUTE_PATS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-_NON_PY_USE_RE = re.compile(
-    r"""(?P<var>\b[A-Za-z_]\w*)\.(?:use|Use)\s*\((?P<args>[^)]+)\)"""
-)
+_NON_PY_USE_RE = re.compile(r"""(?P<var>\b[A-Za-z_]\w*)\.(?:use|Use)\s*\((?P<args>[^)]+)\)""")
 
 _NON_PY_SUFFIXES = frozenset({".js", ".ts", ".tsx", ".go", ".java", ".php"})
 _SKIP_DIRS = frozenset({"node_modules", ".git", ".venv", "__pycache__", "dist", "build", "vendor"})
@@ -286,11 +284,7 @@ def _scan_python_ast_routes(repo_dir: Path, py_files: list[Path]) -> list[dict[s
                     full_route = _join_prefixes(m_info["prefix"], r_prefix, dec_path)
                     scoped_auth = [*r_auth, *m_info["auth_evidence"]]
                     auth_scope = (
-                        "handler"
-                        if dedup_ha
-                        else "router_or_mount"
-                        if scoped_auth
-                        else "none"
+                        "handler" if dedup_ha else "router_or_mount" if scoped_auth else "none"
                     )
                     entries.append(
                         {
@@ -368,7 +362,9 @@ def _scan_non_python_scoped_routes(repo_dir: Path, files: list[Path]) -> list[di
                 prior_mw = [m for m in scoped_mw.get(var, []) if m["line"] < idx]
 
                 # 检查是否命中同行/紧邻行的公开白名单
-                route_public = [p for p in public_hits if abs(p["line"] - idx) <= 2 or raw_route in p["snippet"]]
+                route_public = [
+                    p for p in public_hits if abs(p["line"] - idx) <= 2 or raw_route in p["snippet"]
+                ]
                 if route_public:
                     auth_scope = "public_allowlisted"
                 elif local_auth:
@@ -456,16 +452,26 @@ class GreyboxRouteAnchorTool(BaseTool):
             return {"status": "error", "tool": self.name, "error": "repo_path 不能为空。"}
 
         candidate = Path(raw_repo).expanduser()
-        candidate = (ctx.workspace_root / candidate).resolve() if not candidate.is_absolute() else candidate.resolve()
+        candidate = (
+            (ctx.workspace_root / candidate).resolve()
+            if not candidate.is_absolute()
+            else candidate.resolve()
+        )
         ws = ctx.workspace_root.resolve()
         try:
             candidate.relative_to(ws)
         except ValueError:
-            return {"status": "error", "tool": self.name, "error": f"仅允许扫描工作区 ({ws}) 内的代码目录。"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "error": f"仅允许扫描工作区 ({ws}) 内的代码目录。",
+            }
         if not candidate.is_dir():
             return {"status": "error", "tool": self.name, "error": f"目录不存在: {candidate}"}
 
-        ext_routes: list[str] = [str(r).strip() for r in (args.get("routes") or []) if str(r).strip()]
+        ext_routes: list[str] = [
+            str(r).strip() for r in (args.get("routes") or []) if str(r).strip()
+        ]
         eng_id = str(args.get("engagement_id") or "").strip()
         if eng_id and ctx.db is not None:
             try:
@@ -473,7 +479,9 @@ class GreyboxRouteAnchorTool(BaseTool):
                     loc = str(sig.get("location") or "").strip()
                     if loc:
                         parts = loc.split(" ", 1)
-                        ext_routes.append(parts[1] if len(parts) == 2 and parts[0].isalpha() else loc)
+                        ext_routes.append(
+                            parts[1] if len(parts) == 2 and parts[0].isalpha() else loc
+                        )
             except Exception:
                 pass
 

@@ -21,8 +21,25 @@ from logspecter.platform.tools_ext.http_replay import load_httpx
 _NAME_RE = re.compile(r"[^a-z0-9-]+")
 _PROVIDERS = ("s3", "gcs", "azure", "oss")
 _SUFFIXES = (
-    "dev", "test", "staging", "stage", "uat", "prod", "backup", "backups", "data",
-    "files", "uploads", "static", "assets", "logs", "media", "public", "download", "cdn", "internal",
+    "dev",
+    "test",
+    "staging",
+    "stage",
+    "uat",
+    "prod",
+    "backup",
+    "backups",
+    "data",
+    "files",
+    "uploads",
+    "static",
+    "assets",
+    "logs",
+    "media",
+    "public",
+    "download",
+    "cdn",
+    "internal",
 )
 
 
@@ -48,12 +65,37 @@ class CloudBucketEnumTool(BaseTool):
         "properties": {
             "domain": {"type": "string", "description": "Authorized root domain, e.g. example.com"},
             "keywords": {"type": "array", "items": {"type": "string"}, "default": []},
-            "extra_names": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Additional bucket name candidates (authorized scope only)"},
-            "providers": {"type": "array", "items": {"type": "string", "enum": list(_PROVIDERS)}, "default": list(_PROVIDERS)},
-            "max_candidates": {"type": "integer", "default": 48, "description": "Total HTTP probes cap (1-160)"},
-            "concurrency": {"type": "integer", "default": 4, "description": "Concurrent probes (1-8)"},
-            "timeout": {"type": "number", "default": 6.0, "description": "Per-request timeout seconds (1-12)"},
-            "azure_containers": {"type": "array", "items": {"type": "string"}, "default": ["public", "data", "files"]},
+            "extra_names": {
+                "type": "array",
+                "items": {"type": "string"},
+                "default": [],
+                "description": "Additional bucket name candidates (authorized scope only)",
+            },
+            "providers": {
+                "type": "array",
+                "items": {"type": "string", "enum": list(_PROVIDERS)},
+                "default": list(_PROVIDERS),
+            },
+            "max_candidates": {
+                "type": "integer",
+                "default": 48,
+                "description": "Total HTTP probes cap (1-160)",
+            },
+            "concurrency": {
+                "type": "integer",
+                "default": 4,
+                "description": "Concurrent probes (1-8)",
+            },
+            "timeout": {
+                "type": "number",
+                "default": 6.0,
+                "description": "Per-request timeout seconds (1-12)",
+            },
+            "azure_containers": {
+                "type": "array",
+                "items": {"type": "string"},
+                "default": ["public", "data", "files"],
+            },
             "oss_region": {"type": "string", "default": "cn-hangzhou"},
         },
         "required": ["domain"],
@@ -99,7 +141,10 @@ class CloudBucketEnumTool(BaseTool):
             providers = list(_PROVIDERS)
         providers = [p for p in providers if p in _PROVIDERS] or list(_PROVIDERS)
         names = self._candidate_names(args)
-        containers = [self._clean_name(str(c)) for c in (args.get("azure_containers") or ["public", "data", "files"])]
+        containers = [
+            self._clean_name(str(c))
+            for c in (args.get("azure_containers") or ["public", "data", "files"])
+        ]
         containers = [c for c in containers if 3 <= len(c) <= 63] or ["public"]
         region = self._clean_name(str(args.get("oss_region") or "cn-hangzhou"))
         cands: list[dict[str, str]] = []
@@ -107,19 +152,39 @@ class CloudBucketEnumTool(BaseTool):
         for idx, name in enumerate(names):
             for provider in providers:
                 if provider == "s3":
-                    cands.append({"provider": "s3", "bucket": name, "url": f"https://{name}.s3.amazonaws.com/?list-type=2&max-keys=10"})
+                    cands.append(
+                        {
+                            "provider": "s3",
+                            "bucket": name,
+                            "url": f"https://{name}.s3.amazonaws.com/?list-type=2&max-keys=10",
+                        }
+                    )
                 elif provider == "gcs":
-                    cands.append({"provider": "gcs", "bucket": name, "url": f"https://storage.googleapis.com/storage/v1/b/{quote(name)}/o?maxResults=10"})
+                    cands.append(
+                        {
+                            "provider": "gcs",
+                            "bucket": name,
+                            "url": f"https://storage.googleapis.com/storage/v1/b/{quote(name)}/o?maxResults=10",
+                        }
+                    )
                 elif provider == "oss":
-                    cands.append({"provider": "oss", "bucket": name, "url": f"https://{name}.oss-{region}.aliyuncs.com/?max-keys=10"})
+                    cands.append(
+                        {
+                            "provider": "oss",
+                            "bucket": name,
+                            "url": f"https://{name}.oss-{region}.aliyuncs.com/?max-keys=10",
+                        }
+                    )
                 elif provider == "azure" and 3 <= len(name.replace("-", "")) <= 24:
                     for container in containers if idx < 4 else containers[:1]:
-                        cands.append({
-                            "provider": "azure",
-                            "bucket": name.replace("-", ""),
-                            "container": container,
-                            "url": f"https://{name.replace('-', '')}.blob.core.windows.net/{quote(container)}?restype=container&comp=list&maxresults=10",
-                        })
+                        cands.append(
+                            {
+                                "provider": "azure",
+                                "bucket": name.replace("-", ""),
+                                "container": container,
+                                "url": f"https://{name.replace('-', '')}.blob.core.windows.net/{quote(container)}?restype=container&comp=list&maxresults=10",
+                            }
+                        )
         return cands
 
     @staticmethod
@@ -154,10 +219,16 @@ class CloudBucketEnumTool(BaseTool):
                 except ValueError:
                     obj = {}
                 is_listing = isinstance(obj, dict) and (
-                    "storage#objects" in str(obj.get("kind") or "") or "items" in obj or "prefixes" in obj
+                    "storage#objects" in str(obj.get("kind") or "")
+                    or "items" in obj
+                    or "prefixes" in obj
                 )
                 if is_listing:
-                    keys = [str(it.get("name") or "")[:200] for it in (obj.get("items") or []) if isinstance(it, dict) and it.get("name")]
+                    keys = [
+                        str(it.get("name") or "")[:200]
+                        for it in (obj.get("items") or [])
+                        if isinstance(it, dict) and it.get("name")
+                    ]
                     return "public_listing", True, keys[:10]
                 if isinstance(obj, dict) and "error" in obj:
                     return "private_or_denied", False, []
@@ -168,7 +239,7 @@ class CloudBucketEnumTool(BaseTool):
             return f"http_{status}", False, []
         # azure
         if status == 200 and self._xml_listing(text, "EnumerationResults"):
-            blobs = re.findall(r"<Blob>.*?<Name>(.*?)</Name>", text, re.S)
+            blobs = re.findall(r"<Blob>\s*<Name>([^<]*)</Name>", text)
             return "public_listing", True, [b.strip()[:200] for b in blobs if b.strip()][:10]
         if status in {401, 403}:
             return "private_or_denied", False, []
@@ -178,11 +249,14 @@ class CloudBucketEnumTool(BaseTool):
             return "not_found_or_invalid", False, []
         return f"http_{status}", False, []
 
-    async def _probe_all(self, candidates: list[dict[str, str]], *, concurrency: int, timeout: float) -> list[dict[str, Any]]:
+    async def _probe_all(
+        self, candidates: list[dict[str, str]], *, concurrency: int, timeout: float
+    ) -> list[dict[str, Any]]:
         from logspecter.platform.tools_ext._probe_common import http_exchange
 
         sem = asyncio.Semaphore(concurrency)
         async with self._build_client(timeout=timeout) as client:
+
             async def one(cand: dict[str, str]) -> dict[str, Any]:
                 async with sem:
                     ex = await http_exchange(client, "GET", cand["url"], timeout=timeout)
@@ -207,13 +281,23 @@ class CloudBucketEnumTool(BaseTool):
     def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         domain = str(args.get("domain") or "").strip()
         if not domain or "." not in domain:
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "domain（授权根域）必填"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "domain（授权根域）必填",
+            }
         max_candidates = clamp_int(args.get("max_candidates"), 48, 1, 160)
         concurrency = clamp_int(args.get("concurrency"), 4, 1, 8)
         timeout = clamp_float(args.get("timeout"), 6.0, 1.0, 12.0)
         candidates = self._build_candidates(args)[:max_candidates]
         if not candidates:
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "无法从输入生成合法桶名候选"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "无法从输入生成合法桶名候选",
+            }
         rows = asyncio.run(self._probe_all(candidates, concurrency=concurrency, timeout=timeout))
         public_rows = [r for r in rows if r["public_listing"]]
         counts: dict[str, int] = {}
@@ -225,10 +309,14 @@ class CloudBucketEnumTool(BaseTool):
                 tool=self.name,
                 signal_type="cloud_public_bucket",
                 location=row["url"],
-                summary=f"Public {row['provider']} listing: {row['bucket']}" + (f"/{row.get('container')}" if row.get("container") else ""),
+                summary=f"Public {row['provider']} listing: {row['bucket']}"
+                + (f"/{row.get('container')}" if row.get("container") else ""),
                 evidence={
-                    "provider": row["provider"], "bucket": row["bucket"], "container": row.get("container", ""),
-                    "http_status": row["http_status"], "sample_keys": row["sample_keys"][:5],
+                    "provider": row["provider"],
+                    "bucket": row["bucket"],
+                    "container": row.get("container", ""),
+                    "http_status": row["http_status"],
+                    "sample_keys": row["sample_keys"][:5],
                     "body_sha256": row["response"]["body_sha256"],
                 },
             )
@@ -242,10 +330,23 @@ class CloudBucketEnumTool(BaseTool):
             "public_count": len(public_rows),
             "findings_count": len(public_rows),
             "public_buckets": public_rows,
-            "candidates": rows if len(rows) <= 60 else [r for r in rows if r["outcome"] not in {"not_found", "unreachable"}][:60],
-            "limits": {"max_candidates": max_candidates, "concurrency": concurrency, "timeout": timeout, "writes_performed": 0},
+            "candidates": rows
+            if len(rows) <= 60
+            else [r for r in rows if r["outcome"] not in {"not_found", "unreachable"}][:60],
+            "limits": {
+                "max_candidates": max_candidates,
+                "concurrency": concurrency,
+                "timeout": timeout,
+                "writes_performed": 0,
+            },
             "next_tool_hints": [
-                {"tool": "http_replay", "reason": "用单点 GET 复核公开列目录响应并留存证据；禁止尝试写入/删除。"},
-                {"tool": "create_hypothesis", "reason": "将公开可列目录的敏感桶转化为可证伪假设，再交 Verify/Critic。"},
+                {
+                    "tool": "http_replay",
+                    "reason": "用单点 GET 复核公开列目录响应并留存证据；禁止尝试写入/删除。",
+                },
+                {
+                    "tool": "create_hypothesis",
+                    "reason": "将公开可列目录的敏感桶转化为可证伪假设，再交 Verify/Critic。",
+                },
             ],
         }

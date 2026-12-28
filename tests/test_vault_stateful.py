@@ -34,9 +34,7 @@ def _runner(tmp_path: Path, name: str) -> tuple[PlatformDB, ToolRunner]:
 
 
 def _engagement(db: PlatformDB, targets: list[str]) -> str:
-    eng = db.create_engagement(
-        name="Stateful", objective="stateful test", target_paths=targets
-    )
+    eng = db.create_engagement(name="Stateful", objective="stateful test", target_paths=targets)
     return eng["id"]
 
 
@@ -143,9 +141,7 @@ def test_http_replay_capture_interpolate_and_no_secret_leak(tmp_path, monkeypatc
         db.close()
 
 
-def test_http_replay_scope_fail_closed_and_signed_url_host_binding(
-    tmp_path, monkeypatch
-) -> None:
+def test_http_replay_scope_fail_closed_and_signed_url_host_binding(tmp_path, monkeypatch) -> None:
     httpx_mod = load_httpx()
     calls: list[str] = []
 
@@ -236,9 +232,7 @@ def test_http_replay_scope_fail_closed_and_signed_url_host_binding(
         assert SIGN_SECRET not in json.dumps(probe, ensure_ascii=False)
 
         # allow 必须携带一次性审批 token
-        approval = APPROVALS.issue(
-            engagement_id=eid, method="PUT", target=handle, ttl=120
-        )
+        approval = APPROVALS.issue(engagement_id=eid, method="PUT", target=handle, ttl=120)
         allowed = asyncio.run(
             runner.execute(
                 "http_replay",

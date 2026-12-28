@@ -15,7 +15,9 @@ from logspecter.platform.tools_ext._probe_common import clamp_float, clamp_int, 
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
 _SOURCES = ("fofa", "shodan", "quake")
-_DOMAIN_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+_DOMAIN_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
 
 
 class PassiveAssetIntelTool(BaseTool):
@@ -39,7 +41,10 @@ class PassiveAssetIntelTool(BaseTool):
         "type": "object",
         "properties": {
             "domain": {"type": "string", "description": "Authorized root domain, e.g. example.com"},
-            "ip": {"type": "string", "description": "Authorized IPv4/IPv6 address or CIDR, e.g. 1.2.3.4"},
+            "ip": {
+                "type": "string",
+                "description": "Authorized IPv4/IPv6 address or CIDR, e.g. 1.2.3.4",
+            },
             "sources": {
                 "type": "array",
                 "items": {"type": "string", "enum": list(_SOURCES)},
@@ -66,7 +71,10 @@ class PassiveAssetIntelTool(BaseTool):
             timeout=httpx_mod.Timeout(connect=min(5.0, timeout), read=timeout, write=5.0, pool=5.0),
             follow_redirects=False,
             trust_env=True,
-            headers={"User-Agent": "LogSpecter-PassiveAssetIntel/1.0", "Accept": "application/json"},
+            headers={
+                "User-Agent": "LogSpecter-PassiveAssetIntel/1.0",
+                "Accept": "application/json",
+            },
         )
 
     @staticmethod
@@ -101,7 +109,10 @@ class PassiveAssetIntelTool(BaseTool):
         key = os.environ.get("FOFA_KEY", "").strip()
         if not key:
             return (
-                {"status": "unconfigured", "hint": "Set FOFA_KEY (and optional FOFA_EMAIL) in environment"},
+                {
+                    "status": "unconfigured",
+                    "hint": "Set FOFA_KEY (and optional FOFA_EMAIL) in environment",
+                },
                 [],
             )
         query = f'domain="{domain}"' if domain else f'ip="{ip_str}"'
@@ -119,7 +130,10 @@ class PassiveAssetIntelTool(BaseTool):
             return ({"status": "error", "http_status": resp.status_code}, [])
         data = resp.json()
         if data.get("error"):
-            return ({"status": "error", "message": str(data.get("errmsg") or "fofa error")[:160]}, [])
+            return (
+                {"status": "error", "message": str(data.get("errmsg") or "fofa error")[:160]},
+                [],
+            )
         records: list[dict[str, Any]] = []
         for row in data.get("results") or []:
             if not isinstance(row, list) or len(row) < 3:
@@ -137,7 +151,14 @@ class PassiveAssetIntelTool(BaseTool):
                     "source": "fofa",
                 }
             )
-        return ({"status": "ok", "total": int(data.get("size") or len(records)), "returned": len(records)}, records)
+        return (
+            {
+                "status": "ok",
+                "total": int(data.get("size") or len(records)),
+                "returned": len(records),
+            },
+            records,
+        )
 
     async def _query_shodan(
         self, client: Any, *, domain: str, ip_str: str, limit: int
@@ -145,7 +166,9 @@ class PassiveAssetIntelTool(BaseTool):
         key = os.environ.get("SHODAN_API_KEY", "").strip()
         if not key:
             return ({"status": "unconfigured", "hint": "Set SHODAN_API_KEY in environment"}, [])
-        query = f"hostname:{domain}" if domain else f"net:{ip_str}" if "/" in ip_str else f"ip:{ip_str}"
+        query = (
+            f"hostname:{domain}" if domain else f"net:{ip_str}" if "/" in ip_str else f"ip:{ip_str}"
+        )
         resp = await client.get(
             "https://api.shodan.io/shodan/host/search",
             params={"key": key, "query": query},
@@ -166,13 +189,24 @@ class PassiveAssetIntelTool(BaseTool):
                     "host": host,
                     "ip": str(item.get("ip_str") or "").strip(),
                     "port": self._coerce_port(item.get("port")),
-                    "protocol": str(item.get("_shodan", {}).get("module") or item.get("transport") or "").lower(),
+                    "protocol": str(
+                        item.get("_shodan", {}).get("module") or item.get("transport") or ""
+                    ).lower(),
                     "title": str(http_info.get("title") or "").strip()[:120],
-                    "server": str(item.get("product") or http_info.get("server") or "").strip()[:80],
+                    "server": str(item.get("product") or http_info.get("server") or "").strip()[
+                        :80
+                    ],
                     "source": "shodan",
                 }
             )
-        return ({"status": "ok", "total": int(data.get("total") or len(records)), "returned": len(records)}, records)
+        return (
+            {
+                "status": "ok",
+                "total": int(data.get("total") or len(records)),
+                "returned": len(records),
+            },
+            records,
+        )
 
     async def _query_quake(
         self, client: Any, *, domain: str, ip_str: str, limit: int
@@ -190,7 +224,10 @@ class PassiveAssetIntelTool(BaseTool):
             return ({"status": "error", "http_status": resp.status_code}, [])
         data = resp.json()
         if data.get("code") not in (0, "0", None):
-            return ({"status": "error", "message": str(data.get("message") or "quake error")[:160]}, [])
+            return (
+                {"status": "error", "message": str(data.get("message") or "quake error")[:160]},
+                [],
+            )
         items = list(data.get("data") or [])[:limit]
         records: list[dict[str, Any]] = []
         for item in items:
@@ -198,7 +235,11 @@ class PassiveAssetIntelTool(BaseTool):
                 continue
             svc = item.get("service") if isinstance(item.get("service"), dict) else {}
             http_svc = svc.get("http") if isinstance(svc.get("http"), dict) else {}
-            host = str(http_svc.get("host") or item.get("hostname") or item.get("ip") or "").strip().lower()
+            host = (
+                str(http_svc.get("host") or item.get("hostname") or item.get("ip") or "")
+                .strip()
+                .lower()
+            )
             records.append(
                 {
                     "host": host,
@@ -234,15 +275,24 @@ class PassiveAssetIntelTool(BaseTool):
             for src in sources:
                 try:
                     if src == "fofa":
-                        meta, rows = await self._query_fofa(client, domain=domain, ip_str=ip_str, limit=limit)
+                        meta, rows = await self._query_fofa(
+                            client, domain=domain, ip_str=ip_str, limit=limit
+                        )
                     elif src == "shodan":
-                        meta, rows = await self._query_shodan(client, domain=domain, ip_str=ip_str, limit=limit)
+                        meta, rows = await self._query_shodan(
+                            client, domain=domain, ip_str=ip_str, limit=limit
+                        )
                     else:
-                        meta, rows = await self._query_quake(client, domain=domain, ip_str=ip_str, limit=limit)
+                        meta, rows = await self._query_quake(
+                            client, domain=domain, ip_str=ip_str, limit=limit
+                        )
                     source_status[src] = meta
                     raw_records.extend(rows)
                 except Exception as exc:
-                    source_status[src] = {"status": "error", "message": f"{type(exc).__name__}: {exc}"[:160]}
+                    source_status[src] = {
+                        "status": "error",
+                        "message": f"{type(exc).__name__}: {exc}"[:160],
+                    }
 
         # Deduplicate by (host, ip, port) while merging sources
         dedup: dict[tuple[str, str, int], dict[str, Any]] = {}

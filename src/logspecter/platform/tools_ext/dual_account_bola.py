@@ -149,7 +149,9 @@ class DualAccountBolaTool(BaseTool):
     def _build_client(self, *, timeout: float, proxy_url: str | None = None) -> Any:
         httpx_mod = load_httpx()
         kwargs: dict[str, Any] = {
-            "timeout": httpx_mod.Timeout(connect=min(4.0, timeout), read=timeout, write=5.0, pool=5.0),
+            "timeout": httpx_mod.Timeout(
+                connect=min(4.0, timeout), read=timeout, write=5.0, pool=5.0
+            ),
             "follow_redirects": False,
             "verify": not proxy_url,
             "trust_env": False,
@@ -186,7 +188,13 @@ class DualAccountBolaTool(BaseTool):
         cmd = ["java", "-jar", exe] if exe.lower().endswith(".jar") else [exe]
         # Skip project wizard on Burp startup so 127.0.0.1:8080 proxy comes online automatically
         cmd.extend(["--use-defaults", "--disable-auto-update"])
-        subprocess.Popen(cmd, cwd=str(Path(exe).parent), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        await asyncio.to_thread(
+            subprocess.Popen,
+            cmd,
+            cwd=str(Path(exe).parent),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
         deadline = time.monotonic() + 25.0
         while time.monotonic() < deadline:
@@ -208,7 +216,9 @@ class DualAccountBolaTool(BaseTool):
             "message": "Burp Suite process started; finish opening your project in Burp GUI so 127.0.0.1:8080 starts listening.",
         }
 
-    async def _action_capture_browser(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    async def _action_capture_browser(
+        self, args: dict[str, Any], ctx: ToolContext
+    ) -> dict[str, Any]:
         role = str(args.get("role") or "account_a")
         start_url = str(args.get("start_url") or "").strip()
         if not start_url.startswith(("http://", "https://")):
@@ -218,12 +228,17 @@ class DualAccountBolaTool(BaseTool):
         proxy_url = str(args.get("proxy_url") or "http://127.0.0.1:8080")
         use_proxy = bool(args.get("use_burp_proxy", True))
         parsed_proxy = urlparse(proxy_url)
-        burp_live = use_proxy and is_burp_proxy_listening(parsed_proxy.hostname or "127.0.0.1", parsed_proxy.port or 8080)
+        burp_live = use_proxy and is_burp_proxy_listening(
+            parsed_proxy.hostname or "127.0.0.1", parsed_proxy.port or 8080
+        )
 
         try:
             from playwright.async_api import async_playwright
         except ImportError:
-            return {"status": "error", "error": "playwright is not installed in current environment"}
+            return {
+                "status": "error",
+                "error": "playwright is not installed in current environment",
+            }
 
         target_host = (urlparse(start_url).hostname or "").lower()
         target_root = root_domain(target_host)
@@ -245,13 +260,26 @@ class DualAccountBolaTool(BaseTool):
                     if not url.startswith(("http://", "https://")):
                         return
                     host = (urlparse(url).hostname or "").lower()
-                    if target_root and not (host == target_root or host.endswith("." + target_root)):
+                    if target_root and not (
+                        host == target_root or host.endswith("." + target_root)
+                    ):
                         return
                     if req.resource_type not in {"xhr", "fetch", "document"}:
                         return
                     req_hdrs = await req.all_headers()
                     for k, v in req_hdrs.items():
-                        if k.lower() in {"authorization", "cookie", "x-csrf-token", "x-xsrf-token", "x-auth-token", "x-tenant-id"} and v:
+                        if (
+                            k.lower()
+                            in {
+                                "authorization",
+                                "cookie",
+                                "x-csrf-token",
+                                "x-xsrf-token",
+                                "x-auth-token",
+                                "x-tenant-id",
+                            }
+                            and v
+                        ):
                             auth_headers[k] = v
                     body_sample = ""
                     ctype = str(resp.headers.get("content-type") or "").lower()
@@ -354,7 +382,10 @@ class DualAccountBolaTool(BaseTool):
     ) -> tuple[str, str]:
         """Classify BOLA/IDOR severity with multi-signal anti-false-positive rules."""
         if not (200 <= status_owner < 300):
-            return ("BASELINE_NON_2XX", f"Owner baseline returned HTTP {status_owner}; skipped differential.")
+            return (
+                "BASELINE_NON_2XX",
+                f"Owner baseline returned HTTP {status_owner}; skipped differential.",
+            )
 
         # 1. Gold-standard: exclusive owner private canary leaked to Anonymous
         if 200 <= status_anon < 300 and diff_anon:
@@ -399,7 +430,10 @@ class DualAccountBolaTool(BaseTool):
             )
 
         if status_peer in (401, 403, 404):
-            return ("PROTECTED", f"Cross-tenant blocked with HTTP {status_peer}; anonymous HTTP {status_anon}.")
+            return (
+                "PROTECTED",
+                f"Cross-tenant blocked with HTTP {status_peer}; anonymous HTTP {status_anon}.",
+            )
         return ("INCONCLUSIVE", f"Owner={status_owner}, Peer={status_peer}, Anon={status_anon}.")
 
     async def _send_one(
@@ -478,22 +512,36 @@ class DualAccountBolaTool(BaseTool):
             body = str(req.get("body") or "")
 
             st_owner, body_owner = await self._send_one(
-                client, method=method, url=url, base_headers=base_hdrs, auth_headers=owner_hdrs, body=body
+                client,
+                method=method,
+                url=url,
+                base_headers=base_hdrs,
+                auth_headers=owner_hdrs,
+                body=body,
             )
             st_peer, body_peer = await self._send_one(
-                client, method=method, url=url, base_headers=base_hdrs, auth_headers=peer_hdrs, body=body
+                client,
+                method=method,
+                url=url,
+                base_headers=base_hdrs,
+                auth_headers=peer_hdrs,
+                body=body,
             )
             st_anon, body_anon = await self._send_one(
                 client, method=method, url=url, base_headers=base_hdrs, auth_headers={}, body=body
             )
 
             diff_peer = (
-                semantic_response_diff(body_owner, body_peer, owner_only_canaries=exclusive_owner_canaries)
+                semantic_response_diff(
+                    body_owner, body_peer, owner_only_canaries=exclusive_owner_canaries
+                )
                 if 200 <= st_owner < 300 and 200 <= st_peer < 300
                 else None
             )
             diff_anon = (
-                semantic_response_diff(body_owner, body_anon, owner_only_canaries=exclusive_owner_canaries)
+                semantic_response_diff(
+                    body_owner, body_anon, owner_only_canaries=exclusive_owner_canaries
+                )
                 if 200 <= st_owner < 300 and 200 <= st_anon < 300
                 else None
             )
@@ -552,7 +600,8 @@ class DualAccountBolaTool(BaseTool):
         parsed_p = urlparse(proxy_url)
         active_proxy = (
             proxy_url
-            if use_proxy and is_burp_proxy_listening(parsed_p.hostname or "127.0.0.1", parsed_p.port or 8080)
+            if use_proxy
+            and is_burp_proxy_listening(parsed_p.hostname or "127.0.0.1", parsed_p.port or 8080)
             else None
         )
 
@@ -582,7 +631,11 @@ class DualAccountBolaTool(BaseTool):
                     )
                 )
 
-        high_risk_verdicts = {"CONFIRMED_BOLA_CANARY_LEAK", "UNAUTH_PRIVATE_EXPOSURE", "HIGH_LIKELIHOOD_BOLA"}
+        high_risk_verdicts = {
+            "CONFIRMED_BOLA_CANARY_LEAK",
+            "UNAUTH_PRIVATE_EXPOSURE",
+            "HIGH_LIKELIHOOD_BOLA",
+        }
         high_risk = [r for r in rows if r["verdict"] in high_risk_verdicts]
         counts: dict[str, int] = {}
         for r in rows:
@@ -594,13 +647,16 @@ class DualAccountBolaTool(BaseTool):
             try:
                 record_weak_signal(
                     ctx,
+                    tool=self.name,
                     category="bola_idor_dual_account",
-                    url=hit["url"],
-                    title=f"{hit['verdict']} ({hit['direction']}) @ {hit['method']} {hit['route_template']}",
+                    signal_type=hit["verdict"].lower(),
+                    location=hit["url"],
                     summary=hit["reason"],
                     evidence={
                         "direction": hit["direction"],
                         "method": hit["method"],
+                        "route_template": hit["route_template"],
+                        "verdict": hit["verdict"],
                         "status_owner": hit["status_owner"],
                         "status_peer": hit["status_peer"],
                         "status_anon": hit["status_anon"],
@@ -608,7 +664,6 @@ class DualAccountBolaTool(BaseTool):
                         "value_similarity": hit["value_similarity"],
                         "key_jaccard": hit["key_jaccard"],
                     },
-                    score=90 if hit["verdict"] == "CONFIRMED_BOLA_CANARY_LEAK" else 78,
                 )
                 signals_logged += 1
             except Exception:

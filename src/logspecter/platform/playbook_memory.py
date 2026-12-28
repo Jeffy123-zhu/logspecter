@@ -122,7 +122,9 @@ class PlaybookMemoryStore:
                     (lid, stack, k, safe_title, safe_guidance, now, now),
                 )
             self._conn.commit()
-            row = self._conn.execute("SELECT * FROM playbook_lessons WHERE id = ?", (lid,)).fetchone()
+            row = self._conn.execute(
+                "SELECT * FROM playbook_lessons WHERE id = ?", (lid,)
+            ).fetchone()
         return dict(row) if row else {}
 
     def recall(self, tech_tokens: list[str], *, limit: int = 8) -> list[dict[str, Any]]:
@@ -144,7 +146,9 @@ class PlaybookMemoryStore:
             ).fetchall()
         return [dict(r) for r in rows]
 
-    def recall_with_fallback(self, tech_tokens: list[str], *, limit: int = 4) -> list[dict[str, Any]]:
+    def recall_with_fallback(
+        self, tech_tokens: list[str], *, limit: int = 4
+    ) -> list[dict[str, Any]]:
         """优先按技术栈精准召回；数量不足或未命中时降级补齐 general 高频经验。"""
         lim = max(1, min(30, int(limit or 4)))
         matched = self.recall(tech_tokens, limit=lim) if tech_tokens else []

@@ -26,7 +26,9 @@ def test_schema_parse_distinguishes_anonymous_explicit_from_inherited_global_and
         "host": "api.example.test",
         "basePath": "/api/v0",
         "schemes": ["https"],
-        "securityDefinitions": {"Token": {"type": "apiKey", "in": "header", "name": "Authorization"}},
+        "securityDefinitions": {
+            "Token": {"type": "apiKey", "in": "header", "name": "Authorization"}
+        },
         "security": [{"Token": []}],
         "paths": {
             "/public/status/": {
@@ -58,7 +60,9 @@ def test_schema_parse_distinguishes_anonymous_explicit_from_inherited_global_and
     }
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, text=json.dumps(spec), headers={"content-type": "application/json"})
+        return httpx.Response(
+            200, text=json.dumps(spec), headers={"content-type": "application/json"}
+        )
 
     class _MockSchemaTool(SchemaParseTool):
         def _build_client(self, *, timeout: float) -> Any:
@@ -71,7 +75,9 @@ def test_schema_parse_distinguishes_anonymous_explicit_from_inherited_global_and
         target_paths=["api.example.test"],
         triage_engine="api_audit",
     )
-    ctx = ToolContext(db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"])
+    ctx = ToolContext(
+        db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"]
+    )
     res = _MockSchemaTool().run({"url": "https://api.example.test/api/v0/swagger.json"}, ctx)
 
     assert res["status"] == "success"

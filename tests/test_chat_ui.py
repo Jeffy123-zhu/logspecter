@@ -950,9 +950,7 @@ def test_startup_recovers_stale_running_tool_executions(tmp_path: Path) -> None:
         assert err_group["total"] == 2
 
 
-def test_chat_stream_sends_sse_keepalive_during_slow_tool(
-    tmp_path: Path, monkeypatch: Any
-) -> None:
+def test_chat_stream_sends_sse_keepalive_during_slow_tool(tmp_path: Path, monkeypatch: Any) -> None:
     """耗时工具执行期间后端按心跳间隔输出 `: keepalive`，防止长连接被静默断开。"""
     import time
     from typing import ClassVar

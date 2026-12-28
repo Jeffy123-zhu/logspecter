@@ -2071,12 +2071,14 @@ class PlatformDB:
             q_keys = sorted(
                 {seg.split("=", 1)[0].strip().lower() for seg in q_part.split("&") if seg.strip()}
             )
-            dedup_loc = f"{base_u.rstrip('/')}?keys={','.join(q_keys)}" if q_keys else base_u.rstrip("/")
+            dedup_loc = (
+                f"{base_u.rstrip('/')}?keys={','.join(q_keys)}" if q_keys else base_u.rstrip("/")
+            )
 
         # negative: 否定类已排除记录自动归档为 dismissed，不再污染 open 队列
-        is_negative = clean_type.startswith("negative") or (summary or "").strip().lower().startswith(
-            "negative:"
-        )
+        is_negative = clean_type.startswith("negative") or (
+            summary or ""
+        ).strip().lower().startswith("negative:")
         if is_negative and status == "open":
             clean_status = "dismissed"
         else:

@@ -252,9 +252,7 @@ class NucleiTargetedTool(BaseCLITool):
         return path, None
 
     @staticmethod
-    def _infer_tags_and_waf_from_inventory(
-        target: str, ctx: ToolContext
-    ) -> tuple[list[str], bool]:
+    def _infer_tags_and_waf_from_inventory(target: str, ctx: ToolContext) -> tuple[list[str], bool]:
         """从当前任务资产库提取目标指纹，自动映射精准 Nuclei tags 并识别 WAF 存在。"""
         if ctx.db is None or not ctx.engagement_id:
             return [], False

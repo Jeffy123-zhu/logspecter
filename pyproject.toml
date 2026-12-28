@@ -47,6 +47,7 @@ platform = [
     "uvicorn>=0.30",
     "openai>=1.50",
     "python-multipart>=0.0.9",
+    "pywebview>=5.0",
 ]
 gateway = [
     "fastapi>=0.115",

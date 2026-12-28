@@ -553,11 +553,18 @@ class WebAuditSupervisor:
         cfg = load_toolchain_config()
         sec = get_section(cfg, "prescreen")
         if sec.get("enabled", True) is False:
-            return {"enabled": False, "reason": "prescreen.enabled=false", "top_hits": [], "hits_total": 0}
+            return {
+                "enabled": False,
+                "reason": "prescreen.enabled=false",
+                "top_hits": [],
+                "hits_total": 0,
+            }
         max_roots = max(1, min(10, int(sec.get("max_cloud_roots", 2) or 2)))
         max_hosts = max(1, min(100, int(sec.get("max_hosts", 30) or 30)))
         max_nuclei_targets = max(0, min(10, int(sec.get("max_nuclei_targets", 3) or 0)))
-        tags = str(os.environ.get("LOGSPECTER_PRESCREEN_NUCLEI_TAGS", "") or sec.get("nuclei_tags") or "").strip()
+        tags = str(
+            os.environ.get("LOGSPECTER_PRESCREEN_NUCLEI_TAGS", "") or sec.get("nuclei_tags") or ""
+        ).strip()
         cloud_budget = max(4, min(80, int(sec.get("cloud_max_candidates", 24) or 24)))
 
         roots: list[str] = []
@@ -579,7 +586,11 @@ class WebAuditSupervisor:
         # Reuse already enumerated hosts so re-runs also prefilter newly discovered edge assets.
         with contextlib.suppress(Exception):
             inv = self.db.list_inventory_assets(engagement_id=engagement_id, limit=200)
-            inv_rows = inv if isinstance(inv, list) else (inv.get("items", []) if isinstance(inv, dict) else [])
+            inv_rows = (
+                inv
+                if isinstance(inv, list)
+                else (inv.get("items", []) if isinstance(inv, dict) else [])
+            )
             for row in inv_rows:
                 if not isinstance(row, dict):
                     continue
@@ -593,24 +604,87 @@ class WebAuditSupervisor:
         async def run_tool(tool: str, args: dict[str, Any], timeout: float) -> dict[str, Any]:
             try:
                 return await self.tool_runner.execute(
-                    tool, args, engagement_id=engagement_id, source="prescreen", timeout_seconds=timeout
+                    tool,
+                    args,
+                    engagement_id=engagement_id,
+                    source="prescreen",
+                    timeout_seconds=timeout,
                 )
             except Exception as exc:
-                return {"status": "error", "tool": tool, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+                return {
+                    "status": "error",
+                    "tool": tool,
+                    "error": f"{type(exc).__name__}: {str(exc)[:160]}",
+                }
 
         for rd in roots[:max_roots]:
-            jobs.append(("cloud_bucket_enum", rd, run_tool("cloud_bucket_enum", {"domain": rd, "max_candidates": cloud_budget, "concurrency": 4, "timeout": 5.0}, 45.0)))
+            jobs.append(
+                (
+                    "cloud_bucket_enum",
+                    rd,
+                    run_tool(
+                        "cloud_bucket_enum",
+                        {
+                            "domain": rd,
+                            "max_candidates": cloud_budget,
+                            "concurrency": 4,
+                            "timeout": 5.0,
+                        },
+                        45.0,
+                    ),
+                )
+            )
         if hosts:
-            jobs.append(("subdomain_takeover_check", f"{len(hosts[:max_hosts])} hosts", run_tool("subdomain_takeover_check", {"hosts": hosts[:max_hosts], "timeout": 6.0}, 60.0)))
+            jobs.append(
+                (
+                    "subdomain_takeover_check",
+                    f"{len(hosts[:max_hosts])} hosts",
+                    run_tool(
+                        "subdomain_takeover_check",
+                        {"hosts": hosts[:max_hosts], "timeout": 6.0},
+                        60.0,
+                    ),
+                )
+            )
         with contextlib.suppress(Exception):
             if self.db.list_findings(engagement_id):
-                jobs.append(("retest_findings", "existing findings", run_tool("retest_findings", {"task_id": engagement_id, "max_findings": max(1, min(20, int(sec.get("retest_max_findings", 10) or 10)))}, 50.0)))
+                jobs.append(
+                    (
+                        "retest_findings",
+                        "existing findings",
+                        run_tool(
+                            "retest_findings",
+                            {
+                                "task_id": engagement_id,
+                                "max_findings": max(
+                                    1, min(20, int(sec.get("retest_max_findings", 10) or 10))
+                                ),
+                            },
+                            50.0,
+                        ),
+                    )
+                )
         if tags and max_nuclei_targets > 0:
             for target in scanned_targets[:max_nuclei_targets]:
-                jobs.append(("nuclei_targeted", target, run_tool("nuclei_targeted", {"target": target, "tags": tags, "timeout": 45}, 60.0)))
+                jobs.append(
+                    (
+                        "nuclei_targeted",
+                        target,
+                        run_tool(
+                            "nuclei_targeted", {"target": target, "tags": tags, "timeout": 45}, 60.0
+                        ),
+                    )
+                )
 
         if not jobs:
-            return {"enabled": True, "executed": [], "top_hits": [], "hits_total": 0, "errors": [], "skipped": ["no eligible targets"]}
+            return {
+                "enabled": True,
+                "executed": [],
+                "top_hits": [],
+                "hits_total": 0,
+                "errors": [],
+                "skipped": ["no eligible targets"],
+            }
         settled = await asyncio.gather(*(job for _, _, job in jobs), return_exceptions=True)
         hits: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
@@ -618,45 +692,142 @@ class WebAuditSupervisor:
         sev_score = {"critical": 100, "high": 92, "medium": 78, "low": 60, "info": 20}
         for (tool, target, _), res in zip(jobs, settled, strict=False):
             if isinstance(res, Exception):
-                errors.append({"tool": tool, "target": target, "error": f"{type(res).__name__}: {res}"})
+                errors.append(
+                    {"tool": tool, "target": target, "error": f"{type(res).__name__}: {res}"}
+                )
                 continue
             if not isinstance(res, dict) or str(res.get("status")) not in {"success"}:
-                errors.append({"tool": tool, "target": target, "error": str((res or {}).get("error") or (res or {}).get("status") or "failed")[:200]})
+                errors.append(
+                    {
+                        "tool": tool,
+                        "target": target,
+                        "error": str(
+                            (res or {}).get("error") or (res or {}).get("status") or "failed"
+                        )[:200],
+                    }
+                )
                 continue
             executed.append(tool)
             if tool == "cloud_bucket_enum":
                 for row in res.get("public_buckets") or []:
-                    hits.append({"score": 82, "severity": "high", "tool": tool, "target": target, "kind": "cloud_public_bucket", "location": row.get("url", ""), "summary": f"Public {row.get('provider')} bucket {row.get('bucket')}" + (f"/{row.get('container')}" if row.get("container") else ""), "evidence": {"sample_keys": row.get("sample_keys", [])[:3], "http_status": row.get("http_status", 0)}})
+                    hits.append(
+                        {
+                            "score": 82,
+                            "severity": "high",
+                            "tool": tool,
+                            "target": target,
+                            "kind": "cloud_public_bucket",
+                            "location": row.get("url", ""),
+                            "summary": f"Public {row.get('provider')} bucket {row.get('bucket')}"
+                            + (f"/{row.get('container')}" if row.get("container") else ""),
+                            "evidence": {
+                                "sample_keys": row.get("sample_keys", [])[:3],
+                                "http_status": row.get("http_status", 0),
+                            },
+                        }
+                    )
             elif tool == "subdomain_takeover_check":
                 for row in res.get("vulnerable") or []:
-                    hits.append({"score": 100, "severity": "high", "tool": tool, "target": target, "kind": "subdomain_takeover", "location": f"https://{row.get('host')}/", "summary": f"{row.get('host')} -> {row.get('cname')} ({row.get('provider')} unclaimed)", "evidence": {"matched_fingerprint": row.get("matched_fingerprint", "")}})
+                    hits.append(
+                        {
+                            "score": 100,
+                            "severity": "high",
+                            "tool": tool,
+                            "target": target,
+                            "kind": "subdomain_takeover",
+                            "location": f"https://{row.get('host')}/",
+                            "summary": f"{row.get('host')} -> {row.get('cname')} ({row.get('provider')} unclaimed)",
+                            "evidence": {"matched_fingerprint": row.get("matched_fingerprint", "")},
+                        }
+                    )
             elif tool == "retest_findings":
                 for row in res.get("results") or []:
                     if row.get("status") in {"STILL_VULNERABLE", "REGRESSED", "REPRODUCED"}:
-                        hits.append({"score": 90, "severity": "high", "tool": tool, "target": target, "kind": f"retest_{str(row.get('status')).lower()}", "location": row.get("url", ""), "summary": f"{row.get('status')}: {row.get('title', '')}", "evidence": {"finding_id": row.get("finding_id", ""), "previous_verdict": row.get("previous_verdict", "")}})
+                        hits.append(
+                            {
+                                "score": 90,
+                                "severity": "high",
+                                "tool": tool,
+                                "target": target,
+                                "kind": f"retest_{str(row.get('status')).lower()}",
+                                "location": row.get("url", ""),
+                                "summary": f"{row.get('status')}: {row.get('title', '')}",
+                                "evidence": {
+                                    "finding_id": row.get("finding_id", ""),
+                                    "previous_verdict": row.get("previous_verdict", ""),
+                                },
+                            }
+                        )
             elif tool == "nuclei_targeted":
                 for cand in (res.get("candidates") or [])[:30]:
                     if not isinstance(cand, dict):
                         continue
                     sev = str(cand.get("severity") or "info").lower()
-                    loc = str(cand.get("matched_at") or cand.get("host") or cand.get("location") or target)
-                    title = str(cand.get("name") or cand.get("template_id") or cand.get("template") or "nuclei candidate")
-                    ev = {"template_id": cand.get("template_id") or cand.get("template"), "severity": sev, "tags": cand.get("tags", [])[:8] if isinstance(cand.get("tags"), list) else cand.get("tags", "")}
-                    hits.append({"score": sev_score.get(sev, 50), "severity": sev, "tool": tool, "target": target, "kind": "nuclei_candidate", "location": loc, "summary": title[:200], "evidence": ev})
+                    loc = str(
+                        cand.get("matched_at") or cand.get("host") or cand.get("location") or target
+                    )
+                    title = str(
+                        cand.get("name")
+                        or cand.get("template_id")
+                        or cand.get("template")
+                        or "nuclei candidate"
+                    )
+                    ev = {
+                        "template_id": cand.get("template_id") or cand.get("template"),
+                        "severity": sev,
+                        "tags": cand.get("tags", [])[:8]
+                        if isinstance(cand.get("tags"), list)
+                        else cand.get("tags", ""),
+                    }
+                    hits.append(
+                        {
+                            "score": sev_score.get(sev, 50),
+                            "severity": sev,
+                            "tool": tool,
+                            "target": target,
+                            "kind": "nuclei_candidate",
+                            "location": loc,
+                            "summary": title[:200],
+                            "evidence": ev,
+                        }
+                    )
                     with contextlib.suppress(Exception):
-                        self.db.upsert_weak_signal(engagement_id=engagement_id, signal_type="nuclei_candidate", category="weak_signal", source_tool="prescreen", location=loc[:500], summary=f"[{sev}] {title}"[:1000], evidence=ev)
+                        self.db.upsert_weak_signal(
+                            engagement_id=engagement_id,
+                            signal_type="nuclei_candidate",
+                            category="weak_signal",
+                            source_tool="prescreen",
+                            location=loc[:500],
+                            summary=f"[{sev}] {title}"[:1000],
+                            evidence=ev,
+                        )
         hits.sort(key=lambda h: (-int(h.get("score") or 0), str(h.get("location") or "")))
         top_n = max(1, min(30, int(sec.get("top_n", self.prescreen_top_n) or self.prescreen_top_n)))
         top = hits[: min(self.prescreen_top_n, top_n)]
         elapsed_ms = int((time.perf_counter() - started) * 1000)
-        out = {"enabled": True, "executed": executed, "jobs": len(jobs), "hits_total": len(hits), "top_hits": top, "errors": errors, "elapsed_ms": elapsed_ms, "nuclei_tags": tags}
+        out = {
+            "enabled": True,
+            "executed": executed,
+            "jobs": len(jobs),
+            "hits_total": len(hits),
+            "top_hits": top,
+            "errors": errors,
+            "elapsed_ms": elapsed_ms,
+            "nuclei_tags": tags,
+        }
         with contextlib.suppress(Exception):
             await self._emit(
                 engagement_id,
                 "prescreen_done",
                 "PRESCREEN",
                 f"无 LLM 预筛完成：{len(jobs)} 个确定性任务，命中 {len(hits)} 条，送 LLM Top {len(top)}",
-                {"executed": executed, "hits_total": len(hits), "top_hit_kinds": [h.get("kind") for h in top], "errors": len(errors), "elapsed_ms": elapsed_ms},
+                {
+                    "executed": executed,
+                    "hits_total": len(hits),
+                    "top_hit_kinds": [h.get("kind") for h in top],
+                    "errors": len(errors),
+                    "elapsed_ms": elapsed_ms,
+                },
             )
         return out
 

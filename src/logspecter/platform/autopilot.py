@@ -241,8 +241,8 @@ class AutoPilotOrchestrator:
             "1. Review the Executor's factual report and objective DB progress delta.\n"
             "2. Critique any blind spots (e.g. missed long-tail assets, unverified needs_human leads, "
             "   repeated 429 retries on a blocked endpoint, or untested BOLA/JS/code-audit angles).\n"
-            "3. Decide whether another round is high-ROI (`action: \"continue\"`) or whether we should stop "
-            "   (`action: \"stop\"` when all high-value angles are covered, blocked by WAF/auth_mode, or budget is low).\n"
+            '3. Decide whether another round is high-ROI (`action: "continue"`) or whether we should stop '
+            '   (`action: "stop"` when all high-value angles are covered, blocked by WAF/auth_mode, or budget is low).\n'
             "4. Write `plain_summary` in simple everyday Chinese for a non-technical user.\n"
             "5. Output STRICTLY a single JSON object with keys: "
             "action ('continue'|'stop'), reason, critique, next_instruction, plain_summary."
@@ -340,7 +340,9 @@ class AutoPilotOrchestrator:
 
             round_reply = ""
             round_tokens = 0
-            async for ev in self.chat_agent.handle_turn_stream(conversation_id, current_instruction):
+            async for ev in self.chat_agent.handle_turn_stream(
+                conversation_id, current_instruction
+            ):
                 etype = ev.get("type")
                 if etype == "assistant_message":
                     msg = ev.get("message") or {}
@@ -349,7 +351,9 @@ class AutoPilotOrchestrator:
                 elif etype == "done":
                     last_done_ev = ev
                     u = ev.get("usage") or {}
-                    round_tokens = int(u.get("turn_input_tokens") or 0) + int(u.get("turn_output_tokens") or 0)
+                    round_tokens = int(u.get("turn_input_tokens") or 0) + int(
+                        u.get("turn_output_tokens") or 0
+                    )
                     # Hold final 'done' until autopilot finishes all rounds
                 else:
                     yield ev

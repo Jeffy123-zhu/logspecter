@@ -128,9 +128,7 @@ async def http_exchange(
                     {
                         "ok": True,
                         "status_code": int(resp.status_code),
-                        "headers": {
-                            str(k).lower(): str(v) for k, v in resp.headers.items()
-                        },
+                        "headers": {str(k).lower(): str(v) for k, v in resp.headers.items()},
                         "text": raw.decode("utf-8", errors="replace"),
                         "body_sha256": sha16(raw),
                         "length": len(raw),
@@ -181,6 +179,13 @@ def redact_headers_for_output(redactor: Any, headers: dict[str, Any] | None) -> 
         low = str(key).lower()
         if low in {"set-cookie", "authorization", "proxy-authorization", "x-api-key"}:
             out[low] = "<redacted>"
-        elif low in {"server", "content-type", "location", "content-length", "allow", "www-authenticate"}:
+        elif low in {
+            "server",
+            "content-type",
+            "location",
+            "content-length",
+            "allow",
+            "www-authenticate",
+        }:
             out[low] = redactor(str(value))[:300] if callable(redactor) else str(value)[:300]
     return out

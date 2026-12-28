@@ -23,7 +23,7 @@ _DOWNLOAD_MIMES = ("application/octet-stream", "application/zip", "application/p
 
 def _parse_method_path(raw: str) -> tuple[str, str]:
     text = str(raw or "").strip()
-    m = re.match(r"^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)\s+(.+)$", text, re.IGNORECASE)
+    m = re.match(r"^(GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD)[ \t]+(\S.*)$", text, re.IGNORECASE)
     if m:
         method, rest = m.group(1).upper(), m.group(2).strip()
     else:
@@ -34,7 +34,8 @@ def _parse_method_path(raw: str) -> tuple[str, str]:
         if parsed.query:
             # 保留非 REST RPC 动作参数（如 ?cmd=102 / ?action=...），去掉纯值噪声
             rpc_keys = [
-                kv for kv in parsed.query.split("&")
+                kv
+                for kv in parsed.query.split("&")
                 if kv.split("=", 1)[0].lower() in {"cmd", "action", "op", "method", "func"}
             ]
             if rpc_keys:
@@ -44,7 +45,8 @@ def _parse_method_path(raw: str) -> tuple[str, str]:
         path = base or "/"
         if qs:
             rpc_keys = [
-                kv for kv in qs.split("&")
+                kv
+                for kv in qs.split("&")
                 if kv.split("=", 1)[0].lower() in {"cmd", "action", "op", "method", "func"}
             ]
             if rpc_keys:
@@ -82,7 +84,9 @@ def build_behavioral_flow_graph(events: list[dict[str, Any]]) -> dict[str, Any]:
     ordered_keys: list[tuple[str, str]] = []  # (role, node_key)
 
     for idx, item in enumerate(events):
-        raw_loc = str(item.get("endpoint") or item.get("location") or item.get("path") or "").strip()
+        raw_loc = str(
+            item.get("endpoint") or item.get("location") or item.get("path") or ""
+        ).strip()
         if not raw_loc:
             continue
         parsed_method, path = _parse_method_path(raw_loc)

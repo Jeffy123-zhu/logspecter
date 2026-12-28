@@ -214,13 +214,33 @@ class DomXssTaintProbeTool(BaseTool):
         "type": "object",
         "properties": {
             "url": {"type": "string", "description": "Authorized page URL"},
-            "param": {"type": "string", "default": "lspx_canary", "description": "Query/hash parameter name receiving the payload"},
-            "payload": {"type": "string", "default": "", "description": "Custom payload with {{CANARY}} placeholder; empty = <img src=x alt={{CANARY}} onerror=window.__LSPX_EXEC=1>"},
+            "param": {
+                "type": "string",
+                "default": "lspx_canary",
+                "description": "Query/hash parameter name receiving the payload",
+            },
+            "payload": {
+                "type": "string",
+                "default": "",
+                "description": "Custom payload with {{CANARY}} placeholder; empty = <img src=x alt={{CANARY}} onerror=window.__LSPX_EXEC=1>",
+            },
             "vector": {"type": "string", "enum": ["query", "hash"], "default": "query"},
             "headers": {"type": "object", "default": {}},
-            "settle_ms": {"type": "integer", "default": 1500, "description": "Wait after DOMContentLoaded for async sinks (100-6000)"},
-            "timeout_ms": {"type": "integer", "default": 15000, "description": "Navigation timeout (2000-30000)"},
-            "cdp_url": {"type": "string", "default": "", "description": "Optional existing Chrome CDP endpoint; reuses its login profile"},
+            "settle_ms": {
+                "type": "integer",
+                "default": 1500,
+                "description": "Wait after DOMContentLoaded for async sinks (100-6000)",
+            },
+            "timeout_ms": {
+                "type": "integer",
+                "default": 15000,
+                "description": "Navigation timeout (2000-30000)",
+            },
+            "cdp_url": {
+                "type": "string",
+                "default": "",
+                "description": "Optional existing Chrome CDP endpoint; reuses its login profile",
+            },
         },
         "required": ["url"],
     }
@@ -229,10 +249,20 @@ class DomXssTaintProbeTool(BaseTool):
     def _injected_url(url: str, param: str, payload: str, vector: str) -> str:
         parts = urlsplit(url)
         if vector == "hash":
-            return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, urlencode({param: payload})))
+            return urlunsplit(
+                (
+                    parts.scheme,
+                    parts.netloc,
+                    parts.path or "/",
+                    parts.query,
+                    urlencode({param: payload}),
+                )
+            )
         pairs = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != param]
         pairs.append((param, payload))
-        return urlunsplit((parts.scheme, parts.netloc, parts.path or "/", urlencode(pairs), parts.fragment))
+        return urlunsplit(
+            (parts.scheme, parts.netloc, parts.path or "/", urlencode(pairs), parts.fragment)
+        )
 
     async def _run_browser(self, args: dict[str, Any]) -> dict[str, Any]:
         from playwright.async_api import async_playwright
@@ -243,7 +273,10 @@ class DomXssTaintProbeTool(BaseTool):
         url = str(args.get("url") or "").strip()
         param = str(args.get("param") or "lspx_canary").strip() or "lspx_canary"
         canary = "LSPX" + secrets.token_hex(5)
-        payload_template = str(args.get("payload") or "").strip() or '<img src=x alt="{{CANARY}}" onerror="window.__LSPX_EXEC=(window.__LSPX_EXEC||0)+1">'
+        payload_template = (
+            str(args.get("payload") or "").strip()
+            or '<img src=x alt="{{CANARY}}" onerror="window.__LSPX_EXEC=(window.__LSPX_EXEC||0)+1">'
+        )
         payload = payload_template.replace("{{CANARY}}", canary)
         vector = str(args.get("vector") or "query").lower()
         injected = self._injected_url(url, param, payload, vector)
@@ -261,14 +294,20 @@ class DomXssTaintProbeTool(BaseTool):
 
         async with async_playwright() as p:
             attached = bool(cdp_url)
-            browser = await (p.chromium.connect_over_cdp(cdp_url) if attached else p.chromium.launch(headless=True))
+            browser = await (
+                p.chromium.connect_over_cdp(cdp_url)
+                if attached
+                else p.chromium.launch(headless=True)
+            )
             context = None
             page = None
             try:
                 if attached and browser.contexts:
                     context = browser.contexts[0]
                 else:
-                    context = await browser.new_context(ignore_https_errors=True, extra_http_headers=headers or {})
+                    context = await browser.new_context(
+                        ignore_https_errors=True, extra_http_headers=headers or {}
+                    )
                 page = await context.new_page()
                 page.set_default_timeout(timeout_ms)
 
@@ -278,10 +317,19 @@ class DomXssTaintProbeTool(BaseTool):
                         await dialog.dismiss()
 
                 page.on("dialog", on_dialog)
-                page.on("pageerror", lambda err: page_errors.append(self.redact_text(str(err))[:300]) if len(page_errors) < 20 else None)
+                page.on(
+                    "pageerror",
+                    lambda err: (
+                        page_errors.append(self.redact_text(str(err))[:300])
+                        if len(page_errors) < 20
+                        else None
+                    ),
+                )
                 await page.add_init_script(script=build_init_script(canary))
                 try:
-                    resp = await page.goto(injected, wait_until="domcontentloaded", timeout=timeout_ms)
+                    resp = await page.goto(
+                        injected, wait_until="domcontentloaded", timeout=timeout_ms
+                    )
                     nav_status = int(resp.status) if resp is not None else None
                 except Exception as exc:
                     nav_error = f"{type(exc).__name__}: {str(exc)[:200]}"
@@ -291,7 +339,9 @@ class DomXssTaintProbeTool(BaseTool):
                 except Exception:
                     jquery_hooked = []
                 await page.wait_for_timeout(min(800, settle_ms))
-                data = await page.evaluate("() => ({hits: (window.__LSPX && window.__LSPX.hits) || [], sources: (window.__LSPX && window.__LSPX.sources) || [], installed: (window.__LSPX && window.__LSPX.installed) || [], executed: window.__LSPX_EXEC || 0, final_url: location.href, title: document.title || ''})")
+                data = await page.evaluate(
+                    "() => ({hits: (window.__LSPX && window.__LSPX.hits) || [], sources: (window.__LSPX && window.__LSPX.sources) || [], installed: (window.__LSPX && window.__LSPX.installed) || [], executed: window.__LSPX_EXEC || 0, final_url: location.href, title: document.title || ''})"
+                )
             finally:
                 try:
                     if page is not None:
@@ -318,10 +368,29 @@ class DomXssTaintProbeTool(BaseTool):
             if key in seen:
                 continue
             seen.add(key)
-            hits.append({"sink": sn, "snippet": self.redact_text(str(h.get("snippet") or ""))[:400], "stack": st, "at_ms": h.get("at")})
-        src_clean = [{"source": str(s.get("source") or "")[:60], "detail": self.redact_text(str(s.get("detail") or ""))[:160], "stack": self.redact_text(str(s.get("stack") or ""))[:800]} for s in sources[:20] if isinstance(s, dict)]
+            hits.append(
+                {
+                    "sink": sn,
+                    "snippet": self.redact_text(str(h.get("snippet") or ""))[:400],
+                    "stack": st,
+                    "at_ms": h.get("at"),
+                }
+            )
+        src_clean = [
+            {
+                "source": str(s.get("source") or "")[:60],
+                "detail": self.redact_text(str(s.get("detail") or ""))[:160],
+                "stack": self.redact_text(str(s.get("stack") or ""))[:800],
+            }
+            for s in sources[:20]
+            if isinstance(s, dict)
+        ]
         executed_raw = data.get("executed") or 0
-        executed = int(executed_raw) if isinstance(executed_raw, (int, float)) else (1 if executed_raw else 0)
+        executed = (
+            int(executed_raw)
+            if isinstance(executed_raw, (int, float))
+            else (1 if executed_raw else 0)
+        )
         if executed > 0 and hits:
             verdict = "dom_xss_executed"
         elif hits:
@@ -331,36 +400,78 @@ class DomXssTaintProbeTool(BaseTool):
         else:
             verdict = "not_observed"
         return {
-            "url": url, "injected_url": injected, "param": param, "vector": vector,
-            "canary": canary, "payload": payload, "navigation_status": nav_status, "navigation_error": nav_error,
-            "final_url": self.redact_text(str(data.get("final_url") or ""))[:500], "title": self.redact_text(str(data.get("title") or ""))[:200],
-            "installed_hooks": [str(x) for x in installed[:30]], "jquery_hooked": [str(x) for x in jquery_hooked[:12]],
-            "sink_hit_count": len(raw_hits), "sink_hits": hits[:25], "sources": src_clean,
-            "execution_count": executed, "verdict": verdict, "page_errors": page_errors[:10], "dialogs": dialogs[:10],
-            "evidence_strength": "strong" if verdict == "dom_xss_executed" else ("medium" if verdict == "sink_reached_no_exec" else "none"),
+            "url": url,
+            "injected_url": injected,
+            "param": param,
+            "vector": vector,
+            "canary": canary,
+            "payload": payload,
+            "navigation_status": nav_status,
+            "navigation_error": nav_error,
+            "final_url": self.redact_text(str(data.get("final_url") or ""))[:500],
+            "title": self.redact_text(str(data.get("title") or ""))[:200],
+            "installed_hooks": [str(x) for x in installed[:30]],
+            "jquery_hooked": [str(x) for x in jquery_hooked[:12]],
+            "sink_hit_count": len(raw_hits),
+            "sink_hits": hits[:25],
+            "sources": src_clean,
+            "execution_count": executed,
+            "verdict": verdict,
+            "page_errors": page_errors[:10],
+            "dialogs": dialogs[:10],
+            "evidence_strength": "strong"
+            if verdict == "dom_xss_executed"
+            else ("medium" if verdict == "sink_reached_no_exec" else "none"),
         }
 
     def run(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         url = str(args.get("url") or "").strip()
         if not valid_http_url(url):
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "url 必须是合法 http(s) 地址"}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "url 必须是合法 http(s) 地址",
+            }
         try:
             result = asyncio.run(self._run_browser(args))
         except Exception as exc:
-            return {"status": "error", "tool": self.name, "exit_code": 1, "error": f"{type(exc).__name__}: {str(exc)[:240]}", "hint": "确认 playwright 与 Chromium 已安装: " + self.install_hint}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 1,
+                "error": f"{type(exc).__name__}: {str(exc)[:240]}",
+                "hint": "确认 playwright 与 Chromium 已安装: " + self.install_hint,
+            }
         strong = result["verdict"] == "dom_xss_executed"
         reached = result["verdict"] in {"dom_xss_executed", "sink_reached_no_exec"}
         if reached:
             record_weak_signal(
-                ctx, tool=self.name, signal_type="dom_xss_canary_executed" if strong else "dom_xss_canary_sink_reached",
+                ctx,
+                tool=self.name,
+                signal_type="dom_xss_canary_executed" if strong else "dom_xss_canary_sink_reached",
                 location=result["url"],
                 summary=f"DOM canary {result['verdict']}: {', '.join(h['sink'] for h in result['sink_hits'][:5])}",
-                evidence={"injected_url": result["injected_url"], "param": result["param"], "verdict": result["verdict"], "execution_count": result["execution_count"], "sinks": [h["sink"] for h in result["sink_hits"][:8]], "top_stack": (result["sink_hits"][0]["stack"] if result["sink_hits"] else "")[:700]},
+                evidence={
+                    "injected_url": result["injected_url"],
+                    "param": result["param"],
+                    "verdict": result["verdict"],
+                    "execution_count": result["execution_count"],
+                    "sinks": [h["sink"] for h in result["sink_hits"][:8]],
+                    "top_stack": (result["sink_hits"][0]["stack"] if result["sink_hits"] else "")[
+                        :700
+                    ],
+                },
             )
         return {
-            "status": "success", "tool": self.name, **result,
+            "status": "success",
+            "tool": self.name,
+            **result,
             "findings_count": 1 if strong else 0,
             "next_tool_hints": [
-                {"tool": "update_hypothesis", "reason": "把 canary、注入 URL、sink 到达栈与实际执行计数写入假设证据；经 Critic 批准后再 report_finding。"},
+                {
+                    "tool": "update_hypothesis",
+                    "reason": "把 canary、注入 URL、sink 到达栈与实际执行计数写入假设证据；经 Critic 批准后再 report_finding。",
+                },
             ],
         }

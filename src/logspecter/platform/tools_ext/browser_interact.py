@@ -173,12 +173,16 @@ class BrowserInteractTool(BaseTool):
         proxy_url = str(args.get("proxy_url") or "http://127.0.0.1:8080")
         use_proxy = bool(args.get("use_burp_proxy", True))
         p_proxy = urlparse(proxy_url)
-        burp_live = use_proxy and is_burp_proxy_listening(p_proxy.hostname or "127.0.0.1", p_proxy.port or 8080)
+        burp_live = use_proxy and is_burp_proxy_listening(
+            p_proxy.hostname or "127.0.0.1", p_proxy.port or 8080
+        )
 
         extra_headers: dict[str, str] = {}
         role = str(args.get("role") or "").strip()
         if role in {"account_a", "account_b"}:
-            vault = DualAccountVault(ctx.workspace_root / ".dual_account_vault", ctx.engagement_id or "default")
+            vault = DualAccountVault(
+                ctx.workspace_root / ".dual_account_vault", ctx.engagement_id or "default"
+            )
             slot = vault.load().get(role) or {}
             for k, v in (slot.get("headers") or {}).items():
                 if k and v:
@@ -238,12 +242,21 @@ class BrowserInteractTool(BaseTool):
                 await page.wait_for_timeout(450)
             except Exception as exc:
                 await browser.close()
-                return {"status": "error", "error": f"Failed to open start url: {type(exc).__name__}: {exc}"}
+                return {
+                    "status": "error",
+                    "error": f"Failed to open start url: {type(exc).__name__}: {exc}",
+                }
 
             async def _check_captcha() -> bool:
                 try:
                     snap = await page.evaluate(_EXTRACT_DOM_JS)
-                    blob = " ".join([snap.get("title", ""), snap.get("text_preview", ""), *snap.get("iframes", [])])
+                    blob = " ".join(
+                        [
+                            snap.get("title", ""),
+                            snap.get("text_preview", ""),
+                            *snap.get("iframes", []),
+                        ]
+                    )
                     return bool(_CAPTCHA_RE.search(blob))
                 except Exception:
                     return False
@@ -256,14 +269,21 @@ class BrowserInteractTool(BaseTool):
                         continue
                     act = str(step.get("action") or "").strip().lower()
                     if act not in _ALLOWED_ACTIONS:
-                        step_results.append({"step": idx, "action": act, "ok": False, "error": "unsupported action"})
+                        step_results.append(
+                            {"step": idx, "action": act, "ok": False, "error": "unsupported action"}
+                        )
                         continue
                     try:
                         if act == "goto":
                             target_u = str(step.get("url") or "").strip()
                             if not self._in_same_root(target_u, allowed_root, allowed_host):
                                 step_results.append(
-                                    {"step": idx, "action": act, "ok": False, "error": "blocked_out_of_scope_url"}
+                                    {
+                                        "step": idx,
+                                        "action": act,
+                                        "ok": False,
+                                        "error": "blocked_out_of_scope_url",
+                                    }
                                 )
                                 continue
                             await page.goto(target_u, wait_until="domcontentloaded", timeout=15_000)
@@ -303,7 +323,12 @@ class BrowserInteractTool(BaseTool):
                         step_results.append({"step": idx, "action": act, "ok": True})
                     except Exception as exc:
                         step_results.append(
-                            {"step": idx, "action": act, "ok": False, "error": f"{type(exc).__name__}: {exc}"[:180]}
+                            {
+                                "step": idx,
+                                "action": act,
+                                "ok": False,
+                                "error": f"{type(exc).__name__}: {exc}"[:180],
+                            }
                         )
 
                     if await _check_captcha():

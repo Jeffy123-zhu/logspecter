@@ -52,7 +52,9 @@ def test_policy_profiles_matching_scope_and_block_reasons() -> None:
     assert nasa.internal_sso("https://auth.launchpad.nasa.gov/login?kc_idp_hint=nasa-entra")
     assert host_in_scope("stage.nasa.gov", ["nasa.gov"])
     assert not host_in_scope("evil.example", ["nasa.gov"])
-    assert url_block_reason(nasa, "eng-x", "https://luna.nasa.gov/") == "excluded host: luna.nasa.gov"
+    assert (
+        url_block_reason(nasa, "eng-x", "https://luna.nasa.gov/") == "excluded host: luna.nasa.gov"
+    )
     assert "OOS endpoint" in url_block_reason(nasa, "eng-x", "https://nasa.gov/xmlrpc.php")
 
     try:
@@ -66,17 +68,11 @@ def test_policy_profiles_matching_scope_and_block_reasons() -> None:
 def test_tool_scope_guard_rejects_cross_project_hosts(tmp_path: Path) -> None:
     db = PlatformDB(tmp_path / "scope_guard.db")
     try:
-        eng = db.create_engagement(
-            name="Scope", objective="t", target_paths=["https://a.example"]
-        )
+        eng = db.create_engagement(name="Scope", objective="t", target_paths=["https://a.example"])
         ctx = SimpleNamespace(engagement_id=eng["id"], db=db)
         assert tool_scope_reason("http_replay", {"url": "https://b.example/x"}, ctx)
-        assert not tool_scope_reason(
-            "http_replay", {"url": "https://app.a.example/x"}, ctx
-        )
-        assert not tool_scope_reason(
-            "http_replay", {"url": "http://127.0.0.1:8000/sandbox"}, ctx
-        )
+        assert not tool_scope_reason("http_replay", {"url": "https://app.a.example/x"}, ctx)
+        assert not tool_scope_reason("http_replay", {"url": "http://127.0.0.1:8000/sandbox"}, ctx)
     finally:
         db.close()
 
@@ -89,14 +85,10 @@ def test_runtime_parking_after_four_distinct_auth_walls() -> None:
     PARKED.clear(eid)
     try:
         for i in range(3):
-            event = PARKED.observe_response(
-                policy, eid, f"https://app.example.com/p{i}", 401, {}
-            )
+            event = PARKED.observe_response(policy, eid, f"https://app.example.com/p{i}", 401, {})
             assert event.get("auth_wall_count") == i + 1
             assert not PARKED.is_parked(eid, "app.example.com")
-        event = PARKED.observe_response(
-            policy, eid, "https://app.example.com/p3", 403, {}
-        )
+        event = PARKED.observe_response(policy, eid, "https://app.example.com/p3", 403, {})
         assert event.get("host_parked") is True
         assert PARKED.is_parked(eid, "app.example.com")
         assert "parked" in url_block_reason(policy, eid, "https://app.example.com/x")
@@ -113,16 +105,12 @@ def test_http_replay_param_probe_and_report_finding_are_blocked(tmp_path: Path) 
             "https://nasa.gov/xmlrpc.php",
             "https://nasa.gov/wp-json/wp/v2/users",
         ):
-            res = asyncio.run(
-                runner.execute("http_replay", {"url": url}, engagement_id=eid)
-            )
+            res = asyncio.run(runner.execute("http_replay", {"url": url}, engagement_id=eid))
             assert res["status"] == "blocked_by_policy", res
             assert res.get("blocked_by_policy") is True
 
         param = asyncio.run(
-            runner.execute(
-                "param_probe", {"url": "https://luna.nasa.gov/"}, engagement_id=eid
-            )
+            runner.execute("param_probe", {"url": "https://luna.nasa.gov/"}, engagement_id=eid)
         )
         assert param["status"] == "blocked_by_policy", param
 

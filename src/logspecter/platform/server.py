@@ -857,7 +857,7 @@ def create_app(
                     elif kind == "done":
                         break
             except asyncio.CancelledError:
-                return
+                raise
             finally:
                 if not prod_task.done():
                     prod_task.cancel()
@@ -1668,7 +1668,8 @@ def create_app(
                         tech_stack=tech_stack,
                         kind="false_positive_skip",
                         title=str(existing.get("title") or hyp_id),
-                        guidance=note or "Operator confirmed expected business behavior; skip repeat checks.",
+                        guidance=note
+                        or "Operator confirmed expected business behavior; skip repeat checks.",
                     )
                 finally:
                     store.close()

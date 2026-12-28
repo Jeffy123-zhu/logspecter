@@ -30,9 +30,26 @@ from typing import Any
 
 #: 常见多段公共后缀，避免 co.uk / com.au 之类被当成根域
 _TWO_LABEL_SUFFIXES = {
-    "co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "org.au",
-    "co.jp", "or.jp", "co.nz", "com.br", "com.cn", "com.hk", "co.in",
-    "com.sg", "com.mx", "co.za", "com.tr", "com.tw", "co.kr",
+    "co.uk",
+    "org.uk",
+    "ac.uk",
+    "gov.uk",
+    "com.au",
+    "net.au",
+    "org.au",
+    "co.jp",
+    "or.jp",
+    "co.nz",
+    "com.br",
+    "com.cn",
+    "com.hk",
+    "co.in",
+    "com.sg",
+    "com.mx",
+    "co.za",
+    "com.tr",
+    "com.tw",
+    "co.kr",
 }
 
 #: 值得保留的响应码：401/403 说明有鉴权面，301/302 说明有跳转面，404 只会制造噪声
@@ -57,7 +74,9 @@ def which(binary: str) -> str | None:
     return str(candidate) if candidate.exists() else None
 
 
-def _run(cmd: list[str], *, label: str, timeout: int | None = None, tmpdir: Path | None = None) -> int:
+def _run(
+    cmd: list[str], *, label: str, timeout: int | None = None, tmpdir: Path | None = None
+) -> int:
     printable = " ".join(cmd[:6]) + (" ..." if len(cmd) > 6 else "")
     print(f"  [{label}] {printable}")
     started = time.time()
@@ -164,8 +183,7 @@ def import_httpx_jsonl(
         )
 
     prepared = [
-        {"url": a["value"], "status_code": a["status_code"], "title": a["title"]}
-        for a in assets
+        {"url": a["value"], "status_code": a["status_code"], "title": a["title"]} for a in assets
     ]
     kept, folded = collapse_wildcard_clusters(prepared, threshold=threshold)
     keep_vals = {(k.get("url") or "").lower() for k in kept}
@@ -258,8 +276,12 @@ def dns_wildcard_filter(
             probes.append(f"_lswc-{secrets.token_hex(6)}.{root.strip().lower()}")
     probe_file.write_text("\n".join(probes) + "\n", encoding="utf-8")
 
-    _run([dnsx, "-l", str(probe_file), "-silent", "-a", "-resp", "-o", str(probe_out)],
-         label="dnsx-wildcard", timeout=300, tmpdir=workdir / ".tmp")
+    _run(
+        [dnsx, "-l", str(probe_file), "-silent", "-a", "-resp", "-o", str(probe_out)],
+        label="dnsx-wildcard",
+        timeout=300,
+        tmpdir=workdir / ".tmp",
+    )
 
     wildcard_ips: set[str] = set()
     if probe_out.exists():
@@ -357,18 +379,28 @@ def run_batch(
 
     if not skip_subfinder:
         if not subfinder:
-            raise SystemExit("subfinder missing (or pass --skip-subfinder with an existing subs.txt)")
-        _run([subfinder, "-dL", str(domains_file), "-silent", "-o", str(subs_file)],
-             label="subfinder", timeout=7200, tmpdir=workdir / ".tmp")
+            raise SystemExit(
+                "subfinder missing (or pass --skip-subfinder with an existing subs.txt)"
+            )
+        _run(
+            [subfinder, "-dL", str(domains_file), "-silent", "-o", str(subs_file)],
+            label="subfinder",
+            timeout=7200,
+            tmpdir=workdir / ".tmp",
+        )
     n_subs = count_lines(subs_file)
     print(f"subdomains       : {n_subs}")
 
     # 关键提速：先批量 DNS，只有解析成功的才交给 httpx
-    raw_file = workdir / "resolved_raw.txt"   # dnsx -resp 原始输出（host + IP），通配过滤要用
-    hosts_file = workdir / "resolved.txt"     # 纯主机名，喂给 httpx
+    raw_file = workdir / "resolved_raw.txt"  # dnsx -resp 原始输出（host + IP），通配过滤要用
+    hosts_file = workdir / "resolved.txt"  # 纯主机名，喂给 httpx
     if dnsx and n_subs:
-        _run([dnsx, "-l", str(subs_file), "-silent", "-a", "-resp", "-o", str(raw_file)],
-             label="dnsx", timeout=3600, tmpdir=workdir / ".tmp")
+        _run(
+            [dnsx, "-l", str(subs_file), "-silent", "-a", "-resp", "-o", str(raw_file)],
+            label="dnsx",
+            timeout=3600,
+            tmpdir=workdir / ".tmp",
+        )
         hosts = []
         for line in raw_file.read_text(encoding="utf-8", errors="replace").splitlines():
             token = line.strip().split()[0] if line.strip() else ""
@@ -403,10 +435,30 @@ def run_batch(
         # 主机做指纹增强。
         fast_file = workdir / "live_fast.jsonl"
         _run(
-            [httpx, "-l", str(resolved_file), "-silent", "-json", "-status-code", "-title",
-             "-mc", match_codes, "-threads", str(threads), "-rate-limit", str(rate_limit),
-             "-timeout", str(timeout), "-retries", "0", "-o", str(fast_file)],
-            label="httpx-fast", timeout=7200, tmpdir=workdir / ".tmp",
+            [
+                httpx,
+                "-l",
+                str(resolved_file),
+                "-silent",
+                "-json",
+                "-status-code",
+                "-title",
+                "-mc",
+                match_codes,
+                "-threads",
+                str(threads),
+                "-rate-limit",
+                str(rate_limit),
+                "-timeout",
+                str(timeout),
+                "-retries",
+                "0",
+                "-o",
+                str(fast_file),
+            ],
+            label="httpx-fast",
+            timeout=7200,
+            tmpdir=workdir / ".tmp",
         )
         n_fast = count_lines(fast_file)
         print(f"alive (fast)     : {n_fast}")
@@ -425,10 +477,28 @@ def run_batch(
         alive_hosts.write_text("\n".join(sorted(seen)) + "\n", encoding="utf-8")
         if seen:
             _run(
-                [httpx, "-l", str(alive_hosts), "-silent", "-json", "-status-code", "-title",
-                 "-tech-detect", "-cdn", "-threads", "50", "-timeout", str(timeout),
-                 "-retries", "1", "-o", str(live_file)],
-                label="httpx-enrich", timeout=3600, tmpdir=workdir / ".tmp",
+                [
+                    httpx,
+                    "-l",
+                    str(alive_hosts),
+                    "-silent",
+                    "-json",
+                    "-status-code",
+                    "-title",
+                    "-tech-detect",
+                    "-cdn",
+                    "-threads",
+                    "50",
+                    "-timeout",
+                    str(timeout),
+                    "-retries",
+                    "1",
+                    "-o",
+                    str(live_file),
+                ],
+                label="httpx-enrich",
+                timeout=3600,
+                tmpdir=workdir / ".tmp",
             )
         else:
             live_file.write_text("", encoding="utf-8")

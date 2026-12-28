@@ -21,7 +21,11 @@ class _FakeLLM:
     async def chat_with_tools(self, messages, *, tools, conversation_id):
         self.calls.append((messages, tools))
         return SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content="1) 已确认 A\n2) 排除 B\n3) 下一步 C"))],
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content="1) 已确认 A\n2) 排除 B\n3) 下一步 C")
+                )
+            ],
             usage=SimpleNamespace(prompt_tokens=11, completion_tokens=7),
         )
 

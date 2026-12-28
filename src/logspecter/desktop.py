@@ -23,8 +23,8 @@ from pathlib import Path
 HOST = "127.0.0.1"
 PLATFORM_PORT = 8003
 GATEWAY_PORT = 8090
-PLATFORM_URL = f"http://{HOST}:{PLATFORM_PORT}/"
-HEALTH_URL = f"http://{HOST}:{PLATFORM_PORT}/api/health"
+PLATFORM_URL = f"http://{HOST}:{PLATFORM_PORT}/"  # NOSONAR: loopback-only local UI
+HEALTH_URL = f"http://{HOST}:{PLATFORM_PORT}/api/health"  # NOSONAR: loopback-only health probe
 APP_USER_MODEL_ID = "LogSpecter.Desktop.App"
 
 
@@ -152,7 +152,9 @@ def _set_windows_app_identity_and_icon(ico_path: Path, window_title: str) -> Non
         hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 48, 48, LR_LOADFROMFILE)
         hicon_small = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
         if not hicon_big:
-            hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+            hicon_big = user32.LoadImageW(
+                None, str(ico_path), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE
+            )
         if hicon_big:
             user32.SendMessageW(hwnd, WM_SETICON, 1, hicon_big)
         if hicon_small or hicon_big:

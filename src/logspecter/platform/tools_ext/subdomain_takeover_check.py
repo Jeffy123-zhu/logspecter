@@ -15,27 +15,57 @@ from logspecter.platform.tools_ext._probe_common import (
 )
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
-_HOST_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$", re.I)
+_HOST_RE = re.compile(
+    r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$",
+    re.I,
+)
 
 # (provider, cname suffixes, body fingerprints). Fingerprints are provider-specific
 # "unclaimed resource" strings, never generic 404 phrases, to keep false positives low.
 _PROVIDERS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
-    ("aws-s3", ("s3.amazonaws.com", "s3-website", "s3.dualstack", "s3-accelerate.amazonaws.com"), ("nosuchbucket", "the specified bucket does not exist")),
-    ("github-pages", ("github.io",), ("there isn't a github pages site here", "for root urls (like http://example.com) using a cname record")),
-    ("heroku", ("herokuapp.com", "herokudns.com", "herokuapp.com."), ("no such app", "heroku | no such app", "there is no app configured at that hostname")),
+    (
+        "aws-s3",
+        ("s3.amazonaws.com", "s3-website", "s3.dualstack", "s3-accelerate.amazonaws.com"),
+        ("nosuchbucket", "the specified bucket does not exist"),
+    ),
+    (
+        "github-pages",
+        ("github.io",),
+        (
+            "there isn't a github pages site here",
+            "for root urls (like http://example.com) using a cname record",
+        ),
+    ),
+    (
+        "heroku",
+        ("herokuapp.com", "herokudns.com", "herokuapp.com."),
+        ("no such app", "heroku | no such app", "there is no app configured at that hostname"),
+    ),
     ("shopify", ("myshopify.com",), ("sorry, this shop is currently unavailable",)),
     ("zendesk", ("zendesk.com",), ("help center closed",)),
     ("fastly", ("fastly.net",), ("fastly error: unknown domain",)),
-    ("azure-app", ("azurewebsites.net", "cloudapp.azure.com", "cloudapp.net", "trafficmanager.net"), ("error 404 - web app not found", "no such host is known")),
+    (
+        "azure-app",
+        ("azurewebsites.net", "cloudapp.azure.com", "cloudapp.net", "trafficmanager.net"),
+        ("error 404 - web app not found", "no such host is known"),
+    ),
     ("netlify", ("netlify.app", "netlify.com"), ("not found - request id",)),
-    ("vercel", ("vercel.app", "vercel-dns.com", "now.sh"), ("deployment_not_found", "the deployment could not be found")),
+    (
+        "vercel",
+        ("vercel.app", "vercel-dns.com", "now.sh"),
+        ("deployment_not_found", "the deployment could not be found"),
+    ),
     ("surge", ("surge.sh",), ("project not found",)),
     ("bitbucket-pages", ("bitbucket.io",), ("repository not found",)),
     ("ghost", ("ghost.io",), ("site not found",)),
     ("pantheon", ("pantheonsite.io",), ("the gods are wise",)),
     ("readme", ("readme.io",), ("project doesn't exist",)),
     ("tumblr", ("tumblr.com",), ("there's nothing here.",)),
-    ("wordpress", ("wordpress.com",), ("doesn’t exist. the wordpress.com site", "doesn't exist. the wordpress.com site")),
+    (
+        "wordpress",
+        ("wordpress.com",),
+        ("doesn’t exist. the wordpress.com site", "doesn't exist. the wordpress.com site"),
+    ),
 )
 
 
@@ -60,9 +90,18 @@ class SubdomainTakeoverCheckTool(BaseTool):
     parameters: ClassVar[dict[str, Any]] = {
         "type": "object",
         "properties": {
-            "hosts": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Authorized subdomains (max 50)"},
+            "hosts": {
+                "type": "array",
+                "items": {"type": "string"},
+                "default": [],
+                "description": "Authorized subdomains (max 50)",
+            },
             "host": {"type": "string", "default": "", "description": "Single authorized subdomain"},
-            "timeout": {"type": "number", "default": 8.0, "description": "Per-host DNS/HTTP timeout (2-12s)"},
+            "timeout": {
+                "type": "number",
+                "default": 8.0,
+                "description": "Per-host DNS/HTTP timeout (2-12s)",
+            },
             "try_http_fallback": {"type": "boolean", "default": True},
         },
         "required": [],
@@ -93,12 +132,20 @@ class SubdomainTakeoverCheckTool(BaseTool):
             pass
         binary = shutil.which("nslookup")
         if not binary:
-            return {"cname": "", "chain": [], "error": "nslookup not installed and dnspython unavailable"}
+            return {
+                "cname": "",
+                "chain": [],
+                "error": "nslookup not installed and dnspython unavailable",
+            }
         try:
             proc = subprocess.run(
                 [binary, "-type=CNAME", host],
-                capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=timeout + 2, shell=False,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout + 2,
+                shell=False,
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             return {"cname": "", "chain": [], "error": f"{type(exc).__name__}: {exc}"}
@@ -112,18 +159,35 @@ class SubdomainTakeoverCheckTool(BaseTool):
                 target = m.group(1).rstrip(".").lower()
                 if target and target not in targets:
                     targets.append(target)
-        return {"cname": targets[-1] if targets else "", "chain": targets, "error": "" if targets or proc.returncode == 0 else f"nslookup rc={proc.returncode}"}
+        return {
+            "cname": targets[-1] if targets else "",
+            "chain": targets,
+            "error": "" if targets or proc.returncode == 0 else f"nslookup rc={proc.returncode}",
+        }
 
     # ----------------------------------------------------------------- HTTP
     def _fetch_http(self, url: str, *, timeout: float) -> dict[str, Any]:
         httpx_mod = load_httpx()
-        out: dict[str, Any] = {"status_code": 0, "headers": {}, "text": "", "final_url": url, "error": ""}
+        out: dict[str, Any] = {
+            "status_code": 0,
+            "headers": {},
+            "text": "",
+            "final_url": url,
+            "error": "",
+        }
         try:
             with (
                 httpx_mod.Client(
-                    timeout=httpx_mod.Timeout(connect=min(5.0, timeout), read=timeout, write=5.0, pool=5.0),
-                    follow_redirects=False, verify=False, trust_env=False,
-                    headers={"User-Agent": "Mozilla/5.0 (compatible; LogSpecter-TakeoverCheck/1.0)", "Accept": "text/html,*/*"},
+                    timeout=httpx_mod.Timeout(
+                        connect=min(5.0, timeout), read=timeout, write=5.0, pool=5.0
+                    ),
+                    follow_redirects=False,
+                    verify=False,
+                    trust_env=False,
+                    headers={
+                        "User-Agent": "Mozilla/5.0 (compatible; LogSpecter-TakeoverCheck/1.0)",
+                        "Accept": "text/html,*/*",
+                    },
                 ) as client,
                 client.stream("GET", url) as resp,
             ):
@@ -133,12 +197,14 @@ class SubdomainTakeoverCheckTool(BaseTool):
                     if remaining <= 0:
                         break
                     buf.extend(chunk[:remaining])
-                out.update({
-                    "status_code": int(resp.status_code),
-                    "headers": {str(k).lower(): str(v) for k, v in resp.headers.items()},
-                    "text": bytes(buf).decode("utf-8", errors="replace"),
-                    "final_url": str(resp.url),
-                })
+                out.update(
+                    {
+                        "status_code": int(resp.status_code),
+                        "headers": {str(k).lower(): str(v) for k, v in resp.headers.items()},
+                        "text": bytes(buf).decode("utf-8", errors="replace"),
+                        "final_url": str(resp.url),
+                    }
+                )
         except Exception as exc:
             out["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
         return out
@@ -147,12 +213,23 @@ class SubdomainTakeoverCheckTool(BaseTool):
     def _match_provider(cname: str) -> tuple[str, tuple[str, ...]] | None:
         target = cname.rstrip(".").lower()
         for provider, suffixes, fingerprints in _PROVIDERS:
-            if any(target == s.rstrip(".") or target.endswith("." + s.rstrip(".")) for s in suffixes):
+            if any(
+                target == s.rstrip(".") or target.endswith("." + s.rstrip(".")) for s in suffixes
+            ):
                 return provider, fingerprints
         return None
 
     def _evaluate(self, host: str, timeout: float, try_http_fallback: bool) -> dict[str, Any]:
-        row: dict[str, Any] = {"host": host, "cname": "", "cname_chain": [], "provider": "", "status": "no_cname", "confidence": "none", "http": {}, "error": ""}
+        row: dict[str, Any] = {
+            "host": host,
+            "cname": "",
+            "cname_chain": [],
+            "provider": "",
+            "status": "no_cname",
+            "confidence": "none",
+            "http": {},
+            "error": "",
+        }
         dns = self._lookup_cname(host, timeout)
         row["cname_chain"] = dns.get("chain") or []
         row["cname"] = str(dns.get("cname") or "")
@@ -227,7 +304,13 @@ class SubdomainTakeoverCheckTool(BaseTool):
             if host not in hosts:
                 hosts.append(host)
         if not hosts:
-            return {"status": "error", "tool": self.name, "exit_code": 2, "error": "hosts/host 至少需要一个合法子域", "invalid": invalid}
+            return {
+                "status": "error",
+                "tool": self.name,
+                "exit_code": 2,
+                "error": "hosts/host 至少需要一个合法子域",
+                "invalid": invalid,
+            }
         hosts = hosts[:50]
         timeout = clamp_float(args.get("timeout"), 8.0, 2.0, 12.0)
         fallback = bool(args.get("try_http_fallback", True))
@@ -235,9 +318,18 @@ class SubdomainTakeoverCheckTool(BaseTool):
         vulnerable = [r for r in rows if r["status"] == "vulnerable_dangling_cname"]
         for row in vulnerable:
             record_weak_signal(
-                ctx, tool=self.name, signal_type="subdomain_takeover", location=f"https://{row['host']}/",
+                ctx,
+                tool=self.name,
+                signal_type="subdomain_takeover",
+                location=f"https://{row['host']}/",
                 summary=f"{row['host']} -> {row['cname']} ({row['provider']} unclaimed fingerprint)",
-                evidence={"host": row["host"], "cname": row["cname"], "provider": row["provider"], "matched_fingerprint": row.get("matched_fingerprint", ""), "http_status": row["http"].get("status_code", 0)},
+                evidence={
+                    "host": row["host"],
+                    "cname": row["cname"],
+                    "provider": row["provider"],
+                    "matched_fingerprint": row.get("matched_fingerprint", ""),
+                    "http_status": row["http"].get("status_code", 0),
+                },
             )
         counts: dict[str, int] = {}
         for r in rows:
@@ -254,7 +346,13 @@ class SubdomainTakeoverCheckTool(BaseTool):
             "results": rows,
             "invalid": invalid[:20],
             "next_tool_hints": [
-                {"tool": "http_replay", "reason": "对 vulnerable 候选抓取一次可复核的 CNAME + HTTP 指纹证据。"},
-                {"tool": "create_hypothesis", "reason": "把接管候选写入假设板并交独立 Critic；不要直接宣布 confirmed_vuln。"},
+                {
+                    "tool": "http_replay",
+                    "reason": "对 vulnerable 候选抓取一次可复核的 CNAME + HTTP 指纹证据。",
+                },
+                {
+                    "tool": "create_hypothesis",
+                    "reason": "把接管候选写入假设板并交独立 Critic；不要直接宣布 confirmed_vuln。",
+                },
             ],
         }

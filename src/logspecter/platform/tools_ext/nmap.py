@@ -11,7 +11,6 @@ from logspecter.platform.tools import BaseCLITool, ToolContext
 _ALLOWED_SCAN_MODES = {"service", "fast", "top100"}
 _SAFE_TARGET_RE = re.compile(r"^[A-Za-z0-9._:/-]+$")
 _SAFE_PORTS_RE = re.compile(r"^[0-9,TU:-]+$")
-_TEXT_PORT_RE = re.compile(r"^(\d+)/(tcp|udp)\s+open\s+(\S+)(?:\s+(.*))?$")
 
 
 class NmapScanTool(BaseCLITool):
@@ -118,19 +117,23 @@ class NmapScanTool(BaseCLITool):
                 pass
 
         for line in stdout.splitlines():
-            m = _TEXT_PORT_RE.match(line.strip())
-            if m:
-                open_ports.append(
-                    {
-                        "host": fallback_target,
-                        "port": int(m.group(1)),
-                        "protocol": m.group(2),
-                        "state": "open",
-                        "service": m.group(3),
-                        "product": (m.group(4) or "").strip(),
-                        "version": "",
-                    }
-                )
+            parts = line.strip().split(None, 3)
+            if len(parts) < 3 or parts[1] != "open" or "/" not in parts[0]:
+                continue
+            port_text, _, protocol = parts[0].partition("/")
+            if not port_text.isdigit() or protocol not in {"tcp", "udp"}:
+                continue
+            open_ports.append(
+                {
+                    "host": fallback_target,
+                    "port": int(port_text),
+                    "protocol": protocol,
+                    "state": "open",
+                    "service": parts[2],
+                    "product": parts[3].strip() if len(parts) > 3 else "",
+                    "version": "",
+                }
+            )
         return open_ports
 
     def parse_output(

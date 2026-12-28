@@ -568,9 +568,7 @@ def test_asset_discover_subfinder_httpx_pipeline_and_redaction(tmp_path: Path, m
         monkeypatch.setattr(
             ad_mod,
             "resolve_binary",
-            lambda name, **kwargs: (
-                f"/usr/bin/{name}" if name in {"subfinder", "httpx"} else None
-            ),
+            lambda name, **kwargs: f"/usr/bin/{name}" if name in {"subfinder", "httpx"} else None,
         )
         seen_calls: list[dict[str, object]] = []
 
@@ -1298,7 +1296,10 @@ def test_all_20_tool_schemas_and_chat_agent_playbooks(tmp_path: Path) -> None:
         name = fn["name"]
         assert name in by_name
         assert isinstance(fn["description"], str) and len(fn["description"].strip()) >= 30
-        assert isinstance(by_name[name]["description_zh"], str) and by_name[name]["description_zh"].strip()
+        assert (
+            isinstance(by_name[name]["description_zh"], str)
+            and by_name[name]["description_zh"].strip()
+        )
         params = fn["parameters"]
         assert params["type"] == "object"
         assert isinstance(params.get("properties"), dict)
@@ -1374,7 +1375,10 @@ def test_http_replay_and_git_clone_next_tool_hints(tmp_path: Path, monkeypatch) 
         hint = replay_res["next_tool_hints"][0]
         assert hint["tool"] == "js_api_extract"
         assert "https://staging.example.com/login" in hint["targets"]
-        assert any(s.startswith("https://staging.example.com/static/app.js") for s in hint["detected_scripts"])
+        assert any(
+            s.startswith("https://staging.example.com/static/app.js")
+            for s in hint["detected_scripts"]
+        )
         assert secrets["stripe_live"] not in json.dumps(replay_res)
 
         monkeypatch.setattr(shutil, "which", lambda b: "/usr/bin/git" if b == "git" else None)
@@ -1455,9 +1459,7 @@ def test_js_api_extract_remote_url_html_js_and_sourcemap(tmp_path: Path, monkeyp
     db = PlatformDB(tmp_path / "jsremote.db")
     runner = ToolRunner(db, tmp_path / "ws")
     try:
-        res = asyncio.run(
-            runner.execute("js_api_extract", {"url": "https://staging.example.com/"})
-        )
+        res = asyncio.run(runner.execute("js_api_extract", {"url": "https://staging.example.com/"}))
         assert res["status"] == "success"
         assert res["mode"] == "remote"
         assert res["scripts_fetched"] == 1
@@ -1553,7 +1555,9 @@ def test_tool_executions_try_finally_error_parallel_and_cancellation(tmp_path: P
         # Even after the background thread finishes, status must remain cancelled
         release_ev.set()
         time.sleep(0.05)
-        assert db.list_tool_executions(tool_name="slow_cancellable_tool")[0]["status"] == "cancelled"
+        assert (
+            db.list_tool_executions(tool_name="slow_cancellable_tool")[0]["status"] == "cancelled"
+        )
         assert db.count_tool_executions(status="running") == 0
     finally:
         release_ev.set()
@@ -1874,7 +1878,9 @@ def test_pool_isolation_stuck_http_replay_does_not_block_parallel_update_assessm
             yield b"<html>"
             await asyncio.sleep(5.0)
 
-    transport = httpx_mod.MockTransport(lambda _req: httpx_mod.Response(200, stream=HangingStream()))
+    transport = httpx_mod.MockTransport(
+        lambda _req: httpx_mod.Response(200, stream=HangingStream())
+    )
     monkeypatch.setattr(
         HttpReplayTool,
         "_build_client",
@@ -1889,6 +1895,7 @@ def test_pool_isolation_stuck_http_replay_does_not_block_parallel_update_assessm
     bus = EventBus(db)
     runner = ToolRunner(db, tmp_path / "ws", event_bus=bus)
     try:
+
         async def _scenario() -> tuple[list[dict[str, Any]], list[dict[str, Any]], float]:
             t1 = await runner.execute(
                 "create_assessment_task",
@@ -1956,7 +1963,9 @@ def test_pool_isolation_stuck_http_replay_does_not_block_parallel_update_assessm
         db.close()
 
 
-def test_http_replay_client_hardening_and_event_bus_nonblocking(tmp_path: Path, monkeypatch) -> None:
+def test_http_replay_client_hardening_and_event_bus_nonblocking(
+    tmp_path: Path, monkeypatch
+) -> None:
     """验证 http_replay 显式关闭 trust_env 与 retries=0，且 EventBus 跨线程队列满时不阻塞。"""
     from logspecter.platform.tools_ext.http_replay import HttpReplayTool, load_httpx
 
@@ -1974,7 +1983,9 @@ def test_http_replay_client_hardening_and_event_bus_nonblocking(tmp_path: Path, 
             yield b"start"
             await asyncio.sleep(3.0)
 
-    transport = httpx_mod.MockTransport(lambda _req: httpx_mod.Response(200, stream=Slow12sStream()))
+    transport = httpx_mod.MockTransport(
+        lambda _req: httpx_mod.Response(200, stream=Slow12sStream())
+    )
     monkeypatch.setattr(
         HttpReplayTool,
         "_build_client",
@@ -2052,11 +2063,11 @@ def test_url_harvest_fallback_and_cli_classification(tmp_path: Path, monkeypatch
                 200,
                 headers={"content-type": "text/html"},
                 text=(
-                    '<html><body>'
+                    "<html><body>"
                     '<a href="/api/v2/orders?status=open&page=2">Orders</a>'
                     '<a href="/config/settings.yaml">Config</a>'
                     '<img src="/images/banner.svg">'
-                    '</body></html>'
+                    "</body></html>"
                 ),
             )
         if u == "https://app.example.com/api/v2/orders?status=open&page=2":
@@ -2164,7 +2175,9 @@ def test_browser_inspect_telemetry_dom_and_echo_reflection(tmp_path: Path, monke
                     }
                 ],
                 "forms": [{"action": "/api/login", "method": "POST", "id": "login", "inputs": []}],
-                "inputs": [{"tag": "input", "name": "q", "type": "text", "id": "", "placeholder": ""}],
+                "inputs": [
+                    {"tag": "input", "name": "q", "type": "text", "id": "", "placeholder": ""}
+                ],
                 "links": ["https://spa.example.com/dashboard"],
                 "echo_check": echo_check,
             }
@@ -2199,7 +2212,9 @@ def test_param_probe_soft404_calibration_dictionary_and_rate_limit(
     assert len({p for p, _ in BUILTIN_PROBE_PATHS}) == 150
 
     httpx_mod = load_httpx()
-    spa_fallback_html = "<html><head><title>App Shell</title></head><body><div id='app'></div></body></html>"
+    spa_fallback_html = (
+        "<html><head><title>App Shell</title></head><body><div id='app'></div></body></html>"
+    )
 
     def handler(request: Any) -> Any:
         path = request.url.path
@@ -2255,9 +2270,7 @@ def test_param_probe_soft404_calibration_dictionary_and_rate_limit(
         db.close()
 
 
-def test_nuclei_targeted_strict_flags_validation_and_jsonl(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_nuclei_targeted_strict_flags_validation_and_jsonl(tmp_path: Path, monkeypatch) -> None:
     from logspecter.platform.tools_ext import nuclei_targeted as nt_mod
 
     db = PlatformDB(tmp_path / "nt.db")
@@ -2272,7 +2285,9 @@ def test_nuclei_targeted_strict_flags_validation_and_jsonl(
         assert "nuclei" in unavail["error"].lower()
 
         # 2. 禁止无 tags/templates 全量运行
-        monkeypatch.setattr(nt_mod, "_find_nuclei_binary", lambda: "C:/Users/demo/go/bin/nuclei.exe")
+        monkeypatch.setattr(
+            nt_mod, "_find_nuclei_binary", lambda: "C:/Users/demo/go/bin/nuclei.exe"
+        )
         rejected = asyncio.run(runner.execute("nuclei_targeted", {"target": "https://example.com"}))
         assert rejected["status"] == "error"
         assert "tags" in rejected["error"]
@@ -2287,7 +2302,11 @@ def test_nuclei_targeted_strict_flags_validation_and_jsonl(
                     json.dumps(
                         {
                             "template-id": "http-missing-security-headers",
-                            "info": {"name": "Missing Headers", "severity": "info", "tags": ["headers"]},
+                            "info": {
+                                "name": "Missing Headers",
+                                "severity": "info",
+                                "tags": ["headers"],
+                            },
                             "host": "https://example.com",
                             "matched-at": "https://example.com",
                         }
@@ -2295,7 +2314,11 @@ def test_nuclei_targeted_strict_flags_validation_and_jsonl(
                     json.dumps(
                         {
                             "template-id": "swagger-api-exposure",
-                            "info": {"name": "Swagger API", "severity": "medium", "tags": ["swagger"]},
+                            "info": {
+                                "name": "Swagger API",
+                                "severity": "medium",
+                                "tags": ["swagger"],
+                            },
                             "host": "https://example.com",
                             "matched-at": "https://example.com/swagger.json",
                         }
@@ -2314,7 +2337,9 @@ def test_nuclei_targeted_strict_flags_validation_and_jsonl(
         assert res["status"] == "success"
         assert "-rl" in captured_cmd and captured_cmd[captured_cmd.index("-rl") + 1] == "10"
         assert "-c" in captured_cmd and captured_cmd[captured_cmd.index("-c") + 1] == "5"
-        assert "-timeout" in captured_cmd and captured_cmd[captured_cmd.index("-timeout") + 1] == "10"
+        assert (
+            "-timeout" in captured_cmd and captured_cmd[captured_cmd.index("-timeout") + 1] == "10"
+        )
         assert "-es" in captured_cmd and captured_cmd[captured_cmd.index("-es") + 1] == "info"
         assert "-jsonl" in captured_cmd
         assert res["filtered_info_count"] == 1
@@ -2373,7 +2398,11 @@ def test_chat_agent_extracts_assets_from_new_web_plugins() -> None:
     am_assets = ChatAgent._extract_assets_from_tool_result(
         "auth_matrix",
         {},
-        {"matrix": [{"url": "https://app.example.com/api/admin", "verdict": "identity_differential"}]},
+        {
+            "matrix": [
+                {"url": "https://app.example.com/api/admin", "verdict": "identity_differential"}
+            ]
+        },
     )
     assert am_assets == ["https://app.example.com/api/admin"]
 
@@ -2535,8 +2564,7 @@ def test_git_diff_security_semantic_filter_llm_triage_and_asset_match(
         encoding="utf-8",
     )
     (repo_dir / "xml_export.py").write_text(
-        "import xml.etree.ElementTree as ET\n"
-        "def parse_svg(raw):\n    return ET.fromstring(raw)\n",
+        "import xml.etree.ElementTree as ET\ndef parse_svg(raw):\n    return ET.fromstring(raw)\n",
         encoding="utf-8",
     )
     _git("add", ".")
@@ -2593,7 +2621,17 @@ def test_git_diff_security_semantic_filter_llm_triage_and_asset_match(
                 )
             ]
         )
-        monkeypatch.setattr(db, "get_active_llm_config", lambda: {"format": "openai", "api_key": "sk-test", "model": "mock-gpt", "base_url": "https://api.example.com/v1", "llm_enabled": "1"})
+        monkeypatch.setattr(
+            db,
+            "get_active_llm_config",
+            lambda: {
+                "format": "openai",
+                "api_key": "sk-test",
+                "model": "mock-gpt",
+                "base_url": "https://api.example.com/v1",
+                "llm_enabled": "1",
+            },
+        )
         monkeypatch.setattr(LLMClient, "chat_with_tools", AsyncMock(return_value=fake_resp))
 
         res = asyncio.run(
@@ -2633,7 +2671,7 @@ def test_js_bundle_diff_beautify_snapshot_and_incremental_delta(
         'function init(){fetch("/api/v1/profile?include_meta=1");'
         'fetch("/api/v2/admin/audit?tenant_id=1&export_raw=true");'
         'const cfg={roles:["ROLE_USER","ROLE_SUPER_ADMIN"],'
-        'params:{page:1,limit:20,debug_override:false}};if(isInternalAudit){}}'
+        "params:{page:1,limit:20,debug_override:false}};if(isInternalAudit){}}"
     )
     state = {"version": 1}
 
@@ -2648,7 +2686,9 @@ def test_js_bundle_diff_beautify_snapshot_and_incremental_delta(
             )
         if u.endswith(".js"):
             body = js_v1 if state["version"] == 1 else js_v2
-            return httpx_mod.Response(200, headers={"content-type": "application/javascript"}, text=body)
+            return httpx_mod.Response(
+                200, headers={"content-type": "application/javascript"}, text=body
+            )
         return httpx_mod.Response(404)
 
     transport = httpx_mod.MockTransport(handler)
@@ -2667,7 +2707,9 @@ def test_js_bundle_diff_beautify_snapshot_and_incremental_delta(
         assert r1["status"] == "success"
         assert r1["bundles_processed"] == 1
         assert r1["reports"][0]["is_baseline"] is True
-        assert r1["reports"][0]["bundle_identity"] == "https://portal.example.com/assets/app.<hash>.js"
+        assert (
+            r1["reports"][0]["bundle_identity"] == "https://portal.example.com/assets/app.<hash>.js"
+        )
         assert Path(r1["reports"][0]["beautified_path"]).is_file()
 
         # 2. 第二次抓取新版本 Hash Bundle，自动对齐历史快照并输出增量变更

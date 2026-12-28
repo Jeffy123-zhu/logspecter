@@ -28,7 +28,9 @@ def test_playbook_memory_stack_extraction_and_general_fallback(tmp_path: Path, m
     pb_path = tmp_path / "playbook.db"
     monkeypatch.setenv("LOGSPECTER_PLAYBOOK_DB", str(pb_path))
 
-    scrubbed = anonymize_lesson_text("Key sk-1234567890abcdef1234567890abcdef on https://secret.client.fr")
+    scrubbed = anonymize_lesson_text(
+        "Key sk-1234567890abcdef1234567890abcdef on https://secret.client.fr"
+    )
     assert "secret.client.fr" not in scrubbed
     assert "<target-host>" in scrubbed
 
@@ -85,7 +87,7 @@ def test_greybox_python_ast_cross_file_prefix_and_router_dependencies(tmp_path: 
 
     # Router with router-level prefix and NO handler-level auth; auth is attached at mount time in main.py
     (repo / "routers" / "admin.py").write_text(
-        '''
+        """
 from fastapi import APIRouter
 
 admin_router = APIRouter(prefix="/admin")
@@ -93,13 +95,13 @@ admin_router = APIRouter(prefix="/admin")
 @admin_router.get("/users/{user_id}")
 async def get_user(user_id: str):
     return {"id": user_id}
-''',
+""",
         encoding="utf-8",
     )
 
     # Separate public router mounted with NO dependencies
     (repo / "routers" / "pub.py").write_text(
-        '''
+        """
 from fastapi import APIRouter
 
 pub_router = APIRouter(prefix="/pub")
@@ -107,12 +109,12 @@ pub_router = APIRouter(prefix="/pub")
 @pub_router.post("/export")
 async def export_data():
     return {"ok": True}
-''',
+""",
         encoding="utf-8",
     )
 
     (repo / "main.py").write_text(
-        '''
+        """
 from fastapi import Depends, FastAPI
 from routers.admin import admin_router
 from routers.pub import pub_router
@@ -120,7 +122,7 @@ from routers.pub import pub_router
 app = FastAPI()
 app.include_router(admin_router, prefix="/api/v2", dependencies=[Depends(require_admin)])
 app.include_router(pub_router, prefix="/api/v2")
-''',
+""",
         encoding="utf-8",
     )
 
@@ -144,7 +146,10 @@ app.include_router(pub_router, prefix="/api/v2")
     assert authed["parser"] == "python_ast"
     assert authed["auth_scope"] == "router_or_mount"
     assert authed["mount_evidence"].startswith("main.py:")
-    assert any(ev["file"] == "main.py" and ev["symbol"] == "require_admin" for ev in authed["auth_evidence"])
+    assert any(
+        ev["file"] == "main.py" and ev["symbol"] == "require_admin"
+        for ev in authed["auth_evidence"]
+    )
 
     unauthed = res["anchored_no_obvious_auth"][0]
     assert unauthed["raw_route"] == "/api/v2/pub/export"
@@ -158,22 +163,22 @@ def test_greybox_scoped_middleware_order_and_public_allowlist(tmp_path: Path) ->
 
     # Express: /health is registered BEFORE router.use(verifyJWT) -> MUST NOT be marked authed!
     (repo / "orders.js").write_text(
-        '''
+        """
 const router = express.Router();
 router.get('/health', (req, res) => res.send('ok'));
 router.use(verifyJWT);
 router.post('/orders', (req, res) => res.json({ created: true }));
-''',
+""",
         encoding="utf-8",
     )
 
     # Spring: explicit permitAll() on /public/feed
     (repo / "FeedController.java").write_text(
-        '''
+        """
 // security: .requestMatchers("/public/feed").permitAll()
 @GetMapping("/public/feed")
 public String feed() { return "ok"; }
-''',
+""",
         encoding="utf-8",
     )
 
@@ -289,7 +294,11 @@ def test_decision_copilot_api_dismiss_and_investigate(tmp_path: Path, monkeypatc
 
         r1 = client.post(
             f"/api/hypotheses/{h1['id']}/decide",
-            json={"decision": "dismiss", "note": "Expected public health info", "tech_stack": "fastapi"},
+            json={
+                "decision": "dismiss",
+                "note": "Expected public health info",
+                "tech_stack": "fastapi",
+            },
         )
         assert r1.status_code == 200
         assert r1.json()["hypothesis"]["status"] == "ruled_out"

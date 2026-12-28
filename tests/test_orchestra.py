@@ -32,7 +32,9 @@ def _tc(name: str, args: dict[str, Any], call_id: str = "call_1") -> SimpleNames
     )
 
 
-def _resp(content: str | None = None, calls: list[SimpleNamespace] | None = None) -> SimpleNamespace:
+def _resp(
+    content: str | None = None, calls: list[SimpleNamespace] | None = None
+) -> SimpleNamespace:
     return SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content=content, tool_calls=calls or []))],
         usage=_usage(),
@@ -48,7 +50,13 @@ class ScriptedLLM:
         self.enabled = True
         self.last_route = "TEST"
 
-    async def chat_with_tools(self, messages: list[dict[str, Any]], *, tools: list[dict[str, Any]], conversation_id: str = "") -> Any:
+    async def chat_with_tools(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]],
+        conversation_id: str = "",
+    ) -> Any:
         index = min(self.calls, len(self.script) - 1)
         self.calls += 1
         return self.script[index]
@@ -201,7 +209,10 @@ class _StubWorker:
                             "action": "authz_diff",
                             "tool": "auth_matrix",
                             "summary": "anonymous 200 (admin data), authenticated 403",
-                            "data": {"permission_matrix": [{"verdict": "identity_differential"}], "identities": ["anon", "user"]},
+                            "data": {
+                                "permission_matrix": [{"verdict": "identity_differential"}],
+                                "identities": ["anon", "user"],
+                            },
                         },
                     )
                 else:
@@ -315,9 +326,7 @@ def test_report_finding_requires_critic_approved_hypothesis(tmp_path: Path) -> N
         assert accepted["status"] == "success"
         updated = db.get_hypothesis(hyp["id"])
         assert updated is not None
-        assert any(
-            step.get("action") == "evidence_captured" for step in updated["evidence_chain"]
-        )
+        assert any(step.get("action") == "evidence_captured" for step in updated["evidence_chain"])
     finally:
         runner.shutdown()
         db.close()
@@ -354,7 +363,10 @@ def test_update_hypothesis_tool_cannot_self_approve(tmp_path: Path) -> None:
         assert stored["status"] != "confirmed"
         assert stored["critic_verdict"] == ""
         # 工具 schema 不再暴露 critic_verdict，防止模型自批
-        assert "critic_verdict" not in runner.registry.get("update_hypothesis").parameters["properties"]
+        assert (
+            "critic_verdict"
+            not in runner.registry.get("update_hypothesis").parameters["properties"]
+        )
     finally:
         runner.shutdown()
         db.close()
@@ -404,9 +416,7 @@ def test_report_finding_confirmed_vuln_without_hypothesis_id_is_gated(tmp_path: 
         assert auto["status"] == "success"
         linked = db.get_hypothesis(hyp["id"])
         assert linked is not None
-        assert any(
-            step.get("action") == "evidence_captured" for step in linked["evidence_chain"]
-        )
+        assert any(step.get("action") == "evidence_captured" for step in linked["evidence_chain"])
     finally:
         runner.shutdown()
         db.close()
@@ -562,9 +572,7 @@ def test_supervisor_targeted_rework_and_finding_sync(tmp_path: Path) -> None:
         stored = db.get_hypothesis(hyp["id"])
         assert stored is not None and stored["status"] == "confirmed"
         # 两轮 Critic，各写一条 critic_review（不重复）
-        critic_steps = [
-            s for s in stored["evidence_chain"] if s.get("action") == "critic_review"
-        ]
+        critic_steps = [s for s in stored["evidence_chain"] if s.get("action") == "critic_review"]
         assert len(critic_steps) == 2
         findings = db.list_findings(eng["id"])
         assert len(findings) == 1

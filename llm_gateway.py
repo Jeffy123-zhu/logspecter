@@ -179,7 +179,9 @@ class RefusalRecoveryConfig(BaseModel):
     #: Replace refused assistant messages already present in the caller's history.
     launder_history: bool = True
     archive_marker: str = "（该轮输出已归档）"
-    refusal_patterns: list[str] = Field(default_factory=lambda: list(DEFAULT_REFUSAL_PREFIX_PATTERNS))
+    refusal_patterns: list[str] = Field(
+        default_factory=lambda: list(DEFAULT_REFUSAL_PREFIX_PATTERNS)
+    )
     reasoning_patterns: list[str] = Field(
         default_factory=lambda: list(DEFAULT_REASONING_REFUSAL_PATTERNS)
     )
@@ -469,12 +471,16 @@ def launder_history_messages(
             out.append(msg)
             continue
         text = _extract_message_text(msg.get("content"))
-        if text and detect_content_refusal(
-            text,
-            triggers=triggers,
-            compiled_text_patterns=compiled_text_patterns,
-            compiled_refusal_patterns=compiled_refusal_patterns,
-        ) is not None:
+        if (
+            text
+            and detect_content_refusal(
+                text,
+                triggers=triggers,
+                compiled_text_patterns=compiled_text_patterns,
+                compiled_refusal_patterns=compiled_refusal_patterns,
+            )
+            is not None
+        ):
             replaced = dict(msg)
             replaced["content"] = recovery.archive_marker
             out.append(replaced)
@@ -582,9 +588,7 @@ def message_has_visible_output(message: dict[str, Any]) -> bool:
                 return True
             if isinstance(part, dict) and str(part.get("text") or "").strip():
                 return True
-    if message.get("tool_calls") or message.get("function_call"):
-        return True
-    return False
+    return bool(message.get("tool_calls") or message.get("function_call"))
 
 
 def inspect_non_stream_payload(
@@ -1278,9 +1282,8 @@ def create_app(
         force_tools = set(triggers.force_fallback_tools)
         matched_tool = find_force_fallback_tool(payload, force_tools)
         force_fallback_hdr = (
-            (request.headers.get("X-LLM-Gateway-Force-Fallback") or "").strip().lower()
-            in {"1", "true", "yes"}
-        )
+            request.headers.get("X-LLM-Gateway-Force-Fallback") or ""
+        ).strip().lower() in {"1", "true", "yes"}
         primary, is_dynamic_primary, primary_raw_auth = resolve_primary_upstream(request, cfg)
 
         if not is_stream:
@@ -1401,12 +1404,12 @@ async def _handle_non_stream(
                     latency_ms=elapsed_ms,
                 )
                 ok_headers = {
-            "X-LLM-Gateway-Route": "PRIMARY",
-            "X-LLM-Gateway-Model": _safe_header_value(
-                primary.model or str(payload.get("model", ""))
-            ),
-            "X-LLM-Gateway-Upstream": _safe_header_value(primary.normalized_base_url),
-        }
+                    "X-LLM-Gateway-Route": "PRIMARY",
+                    "X-LLM-Gateway-Model": _safe_header_value(
+                        primary.model or str(payload.get("model", ""))
+                    ),
+                    "X-LLM-Gateway-Upstream": _safe_header_value(primary.normalized_base_url),
+                }
                 if primary_attempts > 1:
                     ok_headers["X-LLM-Gateway-Primary-Attempts"] = str(primary_attempts)
                 return JSONResponse(
@@ -1445,9 +1448,7 @@ async def _handle_non_stream(
     )
     for idx, variant in enumerate(variants):
         fb_attempts = idx + 1
-        fb_resp, fb_data, fb_err = await _call_non_stream_upstream(
-            client, cfg.fallback, variant
-        )
+        fb_resp, fb_data, fb_err = await _call_non_stream_upstream(client, cfg.fallback, variant)
         if fb_err is not None or fb_resp is None or fb_data is None:
             break
         fb_clamped = (
@@ -1612,7 +1613,9 @@ async def _handle_stream(
                 err_snippet = ""
                 try:
                     raw_err = await primary_resp.aread()
-                    err_snippet = raw_err.decode("utf-8", errors="replace").replace("\n", " ").strip()[:200]
+                    err_snippet = (
+                        raw_err.decode("utf-8", errors="replace").replace("\n", " ").strip()[:200]
+                    )
                 except Exception:
                     pass
                 logger.info(
@@ -1770,14 +1773,18 @@ async def _handle_stream(
                     latency_ms=elapsed_ms,
                 )
 
-                async def _primary_sse_generator() -> AsyncIterator[bytes]:
+                async def _primary_sse_generator(
+                    chunks: list[bytes] = buffered_chunks,
+                    lines: AsyncIterator[str] = line_iter,
+                    stack: Any = primary_stack,
+                ) -> AsyncIterator[bytes]:
                     try:
-                        for buf in buffered_chunks:
+                        for buf in chunks:
                             yield buf
-                        async for rest_line in line_iter:
+                        async for rest_line in lines:
                             yield (rest_line + "\n").encode("utf-8")
                     finally:
-                        await primary_stack.aclose()
+                        await stack.aclose()
 
                 ok_headers = _stream_headers(
                     "PRIMARY",
@@ -1827,9 +1834,7 @@ async def _handle_stream(
     )
     for idx, variant in enumerate(variants):
         fb_attempts = idx + 1
-        fb_stack, fb_resp, fb_err = await _open_stream_upstream(
-            client, cfg.fallback, variant
-        )
+        fb_stack, fb_resp, fb_err = await _open_stream_upstream(client, cfg.fallback, variant)
         if fb_err is not None:
             await fb_stack.aclose()
             break

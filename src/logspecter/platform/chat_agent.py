@@ -161,8 +161,8 @@ _TOOL_STAGE_GROUPS: dict[str, frozenset[str]] = {
             "nmap_scan",
             "subdomain_takeover_check",
             "cloud_bucket_enum",
-        "passive_asset_intel",
-    "dual_account_bola",
+            "passive_asset_intel",
+            "dual_account_bola",
             "browser_inspect",
             "browser_capture",
             "js_api_extract",
@@ -228,40 +228,182 @@ _TOOL_STAGE_GROUPS: dict[str, frozenset[str]] = {
 #: lower-case substrings; this intentionally errs towards including a group.
 _STAGE_KEYWORDS: dict[str, tuple[str, ...]] = {
     "recon": (
-        "资产面", "资产发现", "攻击面", "测绘", "子域名", "子域", "枚举", "侦察", "信息收集",
-        "存活", "端口", "指纹", "爬虫", "架构", "asset_discover", "url_harvest", "subfinder", "passive_asset_intel", "fofa", "shodan", "quake", "空间测绘",
-        "httpx", "nmap", "subdomain", "takeover", "cloud_bucket", "bucket", "sourcemap",
-        "js_api_extract", "js_bundle", "browser_inspect", "browser_capture", "mobile_static",
-        "schema_parse", "openapi", "swagger", "graphql", "arch_radar", "recon", "discover",
-        "enumerat", "harvest", "attack surface", "surface map", "surface-map",
+        "资产面",
+        "资产发现",
+        "攻击面",
+        "测绘",
+        "子域名",
+        "子域",
+        "枚举",
+        "侦察",
+        "信息收集",
+        "存活",
+        "端口",
+        "指纹",
+        "爬虫",
+        "架构",
+        "asset_discover",
+        "url_harvest",
+        "subfinder",
+        "passive_asset_intel",
+        "fofa",
+        "shodan",
+        "quake",
+        "空间测绘",
+        "httpx",
+        "nmap",
+        "subdomain",
+        "takeover",
+        "cloud_bucket",
+        "bucket",
+        "sourcemap",
+        "js_api_extract",
+        "js_bundle",
+        "browser_inspect",
+        "browser_capture",
+        "mobile_static",
+        "schema_parse",
+        "openapi",
+        "swagger",
+        "graphql",
+        "arch_radar",
+        "recon",
+        "discover",
+        "enumerat",
+        "harvest",
+        "attack surface",
+        "surface map",
+        "surface-map",
     ),
     "code_audit": (
-        "代码审计", "源码审计", "源码", "源代码", "白盒", "仓库", "克隆", "补丁", "脱敏",
-        "日志扫描", "日志脱敏", "静态审计", "静态扫描", "依赖漏洞", "审计代码", "审计仓库",
-        "repo", "github", "gitlab", "clone", "patch", "diff", "sast", "semgrep", "trufflehog",
-        "trivy", "logspecter_scan", "logspecter_redact", "code audit", "source code", "sourcecode",
+        "代码审计",
+        "源码审计",
+        "源码",
+        "源代码",
+        "白盒",
+        "仓库",
+        "克隆",
+        "补丁",
+        "脱敏",
+        "日志扫描",
+        "日志脱敏",
+        "静态审计",
+        "静态扫描",
+        "依赖漏洞",
+        "审计代码",
+        "审计仓库",
+        "repo",
+        "github",
+        "gitlab",
+        "clone",
+        "patch",
+        "diff",
+        "sast",
+        "semgrep",
+        "trufflehog",
+        "trivy",
+        "logspecter_scan",
+        "logspecter_redact",
+        "code audit",
+        "source code",
+        "sourcecode",
         "secret scan",
     ),
     "triage_evidence": (
-        "研判", "证据", "假设", "弱点信号", "弱信号", "复核", "复测", "回归", "报告", "误报",
-        "降级", "定级", "评审", "总结", "汇总", "已确认", "确认结果", "triage", "finding",
-        "findings", "hypothesis", "hypotheses", "weak_signal", "weak signal", "critic",
-        "retest", "regression", "sarif", "confirmed", "review",
+        "研判",
+        "证据",
+        "假设",
+        "弱点信号",
+        "弱信号",
+        "复核",
+        "复测",
+        "回归",
+        "报告",
+        "误报",
+        "降级",
+        "定级",
+        "评审",
+        "总结",
+        "汇总",
+        "已确认",
+        "确认结果",
+        "triage",
+        "finding",
+        "findings",
+        "hypothesis",
+        "hypotheses",
+        "weak_signal",
+        "weak signal",
+        "critic",
+        "retest",
+        "regression",
+        "sarif",
+        "confirmed",
+        "review",
     ),
     "web_verify": (
-        "验证", "复现", "漏洞利用", "利用链", "参数", "权限矩阵", "越权", "未授权", "注入",
-        "重放", "回连", "盲打", "绕过", "竞态", "探针", "挖洞", "打点", "渗透", "poc",
-        "exploit", "param", "auth_matrix", "dual_account_bola", "双账号", "burp", "idor", "bola",
-        "浏览器", "登录窗口", "账号a", "账号b", "抓包", "重开", "重新开",
-        "browser_interact", "点击", "点按钮", "操控浏览器", "交互", "csrf", "xss", "ssrf", "ssti",
-        "injection", "race", "websocket", "ws_probe", "nuclei", "http_replay", "oast",
-        "taint", "bypass", "probe", "verify",
+        "验证",
+        "复现",
+        "漏洞利用",
+        "利用链",
+        "参数",
+        "权限矩阵",
+        "越权",
+        "未授权",
+        "注入",
+        "重放",
+        "回连",
+        "盲打",
+        "绕过",
+        "竞态",
+        "探针",
+        "挖洞",
+        "打点",
+        "渗透",
+        "poc",
+        "exploit",
+        "param",
+        "auth_matrix",
+        "dual_account_bola",
+        "双账号",
+        "burp",
+        "idor",
+        "bola",
+        "浏览器",
+        "登录窗口",
+        "账号a",
+        "账号b",
+        "抓包",
+        "重开",
+        "重新开",
+        "browser_interact",
+        "点击",
+        "点按钮",
+        "操控浏览器",
+        "交互",
+        "csrf",
+        "xss",
+        "ssrf",
+        "ssti",
+        "injection",
+        "race",
+        "websocket",
+        "ws_probe",
+        "nuclei",
+        "http_replay",
+        "oast",
+        "taint",
+        "bypass",
+        "probe",
+        "verify",
     ),
 }
 
 #: Read-only list queries that are safe to answer from a per-conversation cache
 #: while no other (possibly mutating) tool has run.
-_DEDUPE_READONLY_TOOLS = frozenset({"list_assets", "list_weak_signals", "list_findings", "list_tasks"})
+_DEDUPE_READONLY_TOOLS = frozenset(
+    {"list_assets", "list_weak_signals", "list_findings", "list_tasks"}
+)
 _CHAT_SYSTEM_PROMPT = """You are Auto, the high-SNR triage base, incremental change sensor, and architecture boundary radar assistant of LogSpecter Platform.
 You orchestrate all registered tools across task management (`create_assessment_task`, `update_assessment_task`, `list_tasks`, `spawn_task`, `spawn_multi_agent_audit`, `add_task_hint`), findings, weak signals & the hypothesis board (`list_findings`, `report_finding`, `update_finding_verdict`, `finding_regression_diff`, `retest_findings`, `sarif_har_importer`, `business_logic_graph`, `playbook_memory`, `record_weak_signal`, `list_weak_signals`, `create_hypothesis`, `list_hypotheses`, `update_hypothesis`, `critic_review`, `list_assets`), workspace/git (`git_clone_repo`, `git_diff`, `list_workspace_files`, `read_workspace_file`, `code_route_map`, `code_symbol_trace`, `greybox_route_anchor`, `program_manage`), Web/Recon/Boundary (`asset_discover`, `url_harvest`, `browser_inspect`, `browser_capture`, `browser_interact`, `js_api_extract`, `js_bundle_diff`, `arch_radar`, `param_probe`, `schema_parse`, `auth_matrix`, `dual_account_bola`, `nuclei_targeted`, `http_replay`, `oast_observer`, `nmap_scan`, `cloud_bucket_enum`, `passive_asset_intel`, `subdomain_takeover_check`, `ws_probe`, `injection_diff_probe`, `dom_xss_taint_probe`, `race_condition_probe`, `mobile_static_audit`), SAST/Secrets/SCA (`logspecter_scan`, `logspecter_redact`, `semgrep_scan`, `trufflehog_scan`, `trivy_scan`), and controlled self-extension (`self_upgrade_plugin`: author a new BaseTool plugin in an isolated Git worktree via `action=scaffold|stage`, run the compile/contract/pytest gates, then `action=apply` with `confirm=true` only after operator approval; `action=list|rollback|cleanup` manage staged upgrades). When the operator asks whether you can add or upgrade your own tools, the answer is yes — use `self_upgrade_plugin` rather than claiming the tool set is read-only.
 
@@ -496,10 +638,29 @@ class ChatAgent:
         is_continue_intent = any(
             tok in text_lower
             for tok in (
-                "继续", "接着", "续跑", "continue", "resume", "go on", "next",
-                "当前任务", "当前已授权", "spawn_multi_agent_audit",
-                "复测", "回归", "沉淀", "白话总结", "总结现状", "灰盒", "业务流",
-                "自动验收", "验收", "needs_human", "双账号", "dual_account_bola", "burp",
+                "继续",
+                "接着",
+                "续跑",
+                "continue",
+                "resume",
+                "go on",
+                "next",
+                "当前任务",
+                "当前已授权",
+                "spawn_multi_agent_audit",
+                "复测",
+                "回归",
+                "沉淀",
+                "白话总结",
+                "总结现状",
+                "灰盒",
+                "业务流",
+                "自动验收",
+                "验收",
+                "needs_human",
+                "双账号",
+                "dual_account_bola",
+                "burp",
             )
         )
         if is_continue_intent and not has_explicit_target:
@@ -662,7 +823,12 @@ class ChatAgent:
             for row in (result.get("vulnerable") or [])[:20]:
                 if isinstance(row, dict) and row.get("host"):
                     discovered.append(f"https://{row['host']}/")
-        elif tool_name in {"race_condition_probe", "ws_probe", "injection_diff_probe", "dom_xss_taint_probe"}:
+        elif tool_name in {
+            "race_condition_probe",
+            "ws_probe",
+            "injection_diff_probe",
+            "dom_xss_taint_probe",
+        }:
             target = str(args.get("url") or "").strip()
             if target:
                 discovered.append(target)
@@ -881,7 +1047,11 @@ class ChatAgent:
             raw_val = str(a.get("value") or a.get("asset_value") or "").strip()
             if not raw_val:
                 continue
-            host = (urlparse(raw_val).hostname or raw_val) if "://" in raw_val else raw_val.split("/")[0]
+            host = (
+                (urlparse(raw_val).hostname or raw_val)
+                if "://" in raw_val
+                else raw_val.split("/")[0]
+            )
             host = host.strip().lower()
             if host and "." in host and host not in seen_h:
                 seen_h.add(host)
@@ -1033,14 +1203,20 @@ class ChatAgent:
             confirmed_f = sum(
                 1 for f in findings if str(f.get("verdict") or "").upper().startswith("CONFIRMED")
             )
-            review_f = sum(1 for f in findings if str(f.get("verdict") or "").upper() == "NEEDS_REVIEW")
-            confirmed_h = sum(1 for h in hypotheses if str(h.get("status") or "").lower() == "confirmed")
+            review_f = sum(
+                1 for f in findings if str(f.get("verdict") or "").upper() == "NEEDS_REVIEW"
+            )
+            confirmed_h = sum(
+                1 for h in hypotheses if str(h.get("status") or "").lower() == "confirmed"
+            )
             open_h = sum(
                 1
                 for h in hypotheses
                 if str(h.get("status") or "").lower() not in {"closed", "refuted", "confirmed"}
             )
-            recent_titles = [str(f.get("rule_name") or f.get("rule_id"))[:50] for f in findings[-3:]]
+            recent_titles = [
+                str(f.get("rule_name") or f.get("rule_id"))[:50] for f in findings[-3:]
+            ]
             f_part = f"findings={len(findings)}(confirmed={confirmed_f},review={review_f}"
             if recent_titles:
                 f_part += f",recent={recent_titles}"
@@ -1152,9 +1328,7 @@ class ChatAgent:
         当 min_total_chars > 0 且当前总字符数未超阈值时跳过折叠，保护上游 KV 前缀缓存不被回写破坏。
         """
         if min_total_chars > 0:
-            total_chars = sum(
-                len(str(m.get("content") or "")) for m in oai_messages
-            )
+            total_chars = sum(len(str(m.get("content") or "")) for m in oai_messages)
             if total_chars < min_total_chars:
                 return oai_messages
         # 按连续的 role=tool 分组识别每一轮工具调用
@@ -1178,7 +1352,11 @@ class ChatAgent:
 
         compacted: list[dict[str, Any]] = []
         for idx, msg in enumerate(oai_messages):
-            if idx in to_fold and isinstance(msg.get("content"), str) and len(msg["content"]) > max_folded_chars:
+            if (
+                idx in to_fold
+                and isinstance(msg.get("content"), str)
+                and len(msg["content"]) > max_folded_chars
+            ):
                 cloned = dict(msg)
                 cloned["content"] = cls._summarize_tool_payload(
                     msg["content"],
@@ -1290,7 +1468,11 @@ class ChatAgent:
 
     @staticmethod
     def _tool_cache_key(name: str, args: dict[str, Any]) -> str:
-        return name + "|" + json.dumps(args or {}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return (
+            name
+            + "|"
+            + json.dumps(args or {}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        )
 
     def _duplicate_readonly_result(
         self, conversation_id: str, name: str, args: dict[str, Any]
@@ -1331,9 +1513,9 @@ class ChatAgent:
             for key in ("count", "total", "task_id", "engagement_id")
             if isinstance(result.get(key), (int, float, str, bool))
         }
-        self._readonly_cache.setdefault(conversation_id, {})[
-            self._tool_cache_key(name, args)
-        ] = {"summary": summary}
+        self._readonly_cache.setdefault(conversation_id, {})[self._tool_cache_key(name, args)] = {
+            "summary": summary
+        }
 
     def _build_oai_history(
         self,
@@ -1396,7 +1578,9 @@ class ChatAgent:
                     "content": f"[Runtime Context]\n{runtime_ctx}\n\n[Operator Request]\n{orig}",
                 }
             else:
-                oai_messages.append({"role": "user", "content": f"[Runtime Context]\n{runtime_ctx}"})
+                oai_messages.append(
+                    {"role": "user", "content": f"[Runtime Context]\n{runtime_ctx}"}
+                )
         return oai_messages
 
     @staticmethod
@@ -1484,18 +1668,56 @@ class ChatAgent:
 
         low = str(user_text or "").strip().lower()
         active_exec_hints = (
-            "全量", "开扫", "开团", "测绘", "越权", "抓包", "双账号", "注入", "绕过",
-            "自动验收", "验收", "审源码", "源码审计", "灰盒", "复测", "业务流",
-            "spawn_multi_agent_audit", "dual_account_bola", "browser_interact", "auth_matrix", "http_replay",
-            "greybox_route_anchor", "business_logic_graph", "passive_asset_intel",
-            "burp", "nuclei", "nmap", "subfinder", "retest", "bola", "idor",
+            "全量",
+            "开扫",
+            "开团",
+            "测绘",
+            "越权",
+            "抓包",
+            "双账号",
+            "注入",
+            "绕过",
+            "自动验收",
+            "验收",
+            "审源码",
+            "源码审计",
+            "灰盒",
+            "复测",
+            "业务流",
+            "spawn_multi_agent_audit",
+            "dual_account_bola",
+            "browser_interact",
+            "auth_matrix",
+            "http_replay",
+            "greybox_route_anchor",
+            "business_logic_graph",
+            "passive_asset_intel",
+            "burp",
+            "nuclei",
+            "nmap",
+            "subfinder",
+            "retest",
+            "bola",
+            "idor",
         )
         if any(h in low for h in active_exec_hints):
             return True
 
         summary_advice_hints = (
-            "白话总结", "总结现状", "总结", "下一步", "建议", "复盘", "怎么选",
-            "进度", "现状", "汇报", "解释", "看不懂", "分析一下", "怎么看",
+            "白话总结",
+            "总结现状",
+            "总结",
+            "下一步",
+            "建议",
+            "复盘",
+            "怎么选",
+            "进度",
+            "现状",
+            "汇报",
+            "解释",
+            "看不懂",
+            "分析一下",
+            "怎么看",
         )
         if any(h in low for h in summary_advice_hints):
             return False
@@ -1572,7 +1794,9 @@ class ChatAgent:
                             u_fb = getattr(resp_fb, "usage", None)
                             in_t += int(getattr(u_fb, "prompt_tokens", 0) or 0) if u_fb else 0
                             out_t += int(getattr(u_fb, "completion_tokens", 0) or 0) if u_fb else 0
-                            text = str(getattr(resp_fb.choices[0].message, "content", "") or "").strip()
+                            text = str(
+                                getattr(resp_fb.choices[0].message, "content", "") or ""
+                            ).strip()
                         break
             except Exception:
                 pass
@@ -1701,7 +1925,9 @@ class ChatAgent:
                                 "turn_input_tokens": total_in,
                                 "turn_output_tokens": total_out,
                                 "cache_hit_tokens": total_cache_hit,
-                                "cache_hit_rate": round(total_cache_hit * 100.0 / total_in, 1) if total_in > 0 else 0.0,
+                                "cache_hit_rate": round(total_cache_hit * 100.0 / total_in, 1)
+                                if total_in > 0
+                                else 0.0,
                             },
                             "route": last_route,
                             "fallback_reason": last_reason,
@@ -1744,7 +1970,9 @@ class ChatAgent:
                                 "turn_input_tokens": total_in,
                                 "turn_output_tokens": total_out,
                                 "cache_hit_tokens": total_cache_hit,
-                                "cache_hit_rate": round(total_cache_hit * 100.0 / total_in, 1) if total_in > 0 else 0.0,
+                                "cache_hit_rate": round(total_cache_hit * 100.0 / total_in, 1)
+                                if total_in > 0
+                                else 0.0,
                             },
                             "route": last_route,
                             "fallback_reason": last_reason,
@@ -2010,7 +2238,10 @@ class ChatAgent:
 
     @staticmethod
     def _is_engineer_turn(conv: dict[str, Any] | None, user_text: str) -> bool:
-        if isinstance(conv, dict) and str(conv.get("agent_type") or "").strip().lower() == "engineer":
+        if (
+            isinstance(conv, dict)
+            and str(conv.get("agent_type") or "").strip().lower() == "engineer"
+        ):
             return True
         text = str(user_text or "").lower()
         triggers = (
@@ -2041,9 +2272,7 @@ class ChatAgent:
             return (slim or all_tools), True
 
         text = str(user_text or "").lower()
-        all_names = {
-            str((t.get("function") or {}).get("name") or "") for t in all_tools
-        }
+        all_names = {str((t.get("function") or {}).get("name") or "") for t in all_tools}
         mentioned = {name for name in all_names if len(name) >= 6 and name in text}
 
         # 长文本（如粘贴完整项目说明）用加权打分选 Top-1 主阶段，防止关键词全并集退化回 52 工具。
@@ -2080,9 +2309,25 @@ class ChatAgent:
             is_continue = any(
                 token in text
                 for token in (
-                    "继续", "接着", "下一步", "然后", "再试", "重试",
-                    "重开", "重新开", "再开", "叉掉", "关掉", "窗口", "重搞", "重来", "再来",
-                    "continue", "go on", "next", "proceed",
+                    "继续",
+                    "接着",
+                    "下一步",
+                    "然后",
+                    "再试",
+                    "重试",
+                    "重开",
+                    "重新开",
+                    "再开",
+                    "叉掉",
+                    "关掉",
+                    "窗口",
+                    "重搞",
+                    "重来",
+                    "再来",
+                    "continue",
+                    "go on",
+                    "next",
+                    "proceed",
                 )
             )
             if is_continue and conv_id and self._last_stages.get(conv_id):
@@ -2136,9 +2381,7 @@ class ChatAgent:
         self, available_tools: list[dict[str, Any]], *, is_engineer: bool = False
     ) -> str:
         """Compact stage-aware system prompt for the live LLM call."""
-        names = {
-            str((t.get("function") or {}).get("name") or "") for t in available_tools
-        }
+        names = {str((t.get("function") or {}).get("name") or "") for t in available_tools}
         parts = [_COMPACT_SYSTEM_PROMPT_BASE]
         if is_engineer:
             parts.append(_COMPACT_STAGE_PROMPTS["engineer"])
@@ -2172,9 +2415,7 @@ class ChatAgent:
             extra_plugins = [
                 t
                 for t in self.tool_runner.registry.list_tools()
-                if t.source == "plugin"
-                and t.name not in _BUILTIN_PLUGIN_NAMES
-                and t.name in names
+                if t.source == "plugin" and t.name not in _BUILTIN_PLUGIN_NAMES and t.name in names
             ]
         except Exception:
             extra_plugins = []
@@ -2342,11 +2583,16 @@ class ChatAgent:
                     status=tool_status,
                     duration_ms=duration_ms,
                 )
-                if active_tid and not is_duplicate and name not in {
-                    "create_assessment_task",
-                    "update_assessment_task",
-                    "spawn_task",
-                }:
+                if (
+                    active_tid
+                    and not is_duplicate
+                    and name
+                    not in {
+                        "create_assessment_task",
+                        "update_assessment_task",
+                        "spawn_task",
+                    }
+                ):
                     await self._sync_tool_result_to_task(
                         active_tid, name, parsed_args, result, duration_ms
                     )

@@ -172,7 +172,11 @@ class SelfUpgradePluginTool(BaseTool):
                 return {"tool": self.name, **res.to_dict()}
 
             if action == "scaffold":
-                return {"status": "success", "tool": self.name, **plugin_scaffold_template(plugin_name)}
+                return {
+                    "status": "success",
+                    "tool": self.name,
+                    **plugin_scaffold_template(plugin_name),
+                }
 
             if action == "list":
                 return {"status": "success", "tool": self.name, **mgr.list_staged()}

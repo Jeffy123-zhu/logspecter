@@ -156,7 +156,9 @@ class CodeRouteMapTool(BaseTool):
                     continue
                 for m in re.finditer(r"\b(?:app|router)\.use\(\s*([^)]{0,200})\)", text):
                     global_middleware.append(m.group(1).strip()[:200])
-                for m in re.finditer(r"APIRouter\([^)]*dependencies\s*=\s*\[([^\]]+)\]", text):
+                for m in re.finditer(
+                    r"APIRouter\([^)]{0,2000}dependencies\s*=\s*\[([^\]]{1,500})\]", text
+                ):
                     global_middleware.append(m.group(1).strip()[:200])
         patterns: list[tuple[str, re.Pattern[str], str]] = [
             ("django", re.compile(r"""\b(?:path|re_path)\(\s*['"]([^'"]+)['"]"""), "ANY"),

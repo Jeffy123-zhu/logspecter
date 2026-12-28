@@ -90,15 +90,34 @@ def program_from_target(targets: list[str]) -> str:
 
 _PLATFORM_SKIP_HOSTS = frozenset(
     {
-        "yeswehack.com", "hackerone.com", "bugcrowd.com", "intigriti.com",
-        "synack.com", "immunefi.com", "github.com", "gitlab.com", "google.com",
-        "docs.google.com", "notion.so", "localhost", "127.0.0.1",
+        "yeswehack.com",
+        "hackerone.com",
+        "bugcrowd.com",
+        "intigriti.com",
+        "synack.com",
+        "immunefi.com",
+        "github.com",
+        "gitlab.com",
+        "google.com",
+        "docs.google.com",
+        "notion.so",
+        "localhost",
+        "127.0.0.1",
     }
 )
-_VDP_HOST_RE = re.compile(r"\b(?:https?://)?(?:\*\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{2,})+)\b", re.IGNORECASE)
+_VDP_HOST_RE = re.compile(
+    r"\b(?:https?://)?(?:\*\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{2,})+)\b",
+    re.IGNORECASE,
+)
 _VDP_TITLE_PATTERNS = (
-    re.compile(r"(?:^|\n)\s*(?:#{1,3}\s*)?([A-Za-z0-9][A-Za-z0-9 &._-]{1,36}?)\s+(?:VDP|Bug\s*Bounty|Vulnerability\s+Disclosure|公开漏洞赏金计划|漏洞赏金计划|安全应急响应中心|SRC)\b", re.IGNORECASE),
-    re.compile(r"(?:^|\n)\s*(?:Program|Programme|Company|Target|项目名称|公司名称|目标公司)\s*[:：]\s*([^\n|]{2,40})", re.IGNORECASE),
+    re.compile(
+        r"(?:^|\n)\s*(?:#{1,3}\s*)?([A-Za-z0-9][A-Za-z0-9 &._-]{1,36}?)\s+(?:VDP|Bug\s*Bounty|Vulnerability\s+Disclosure|公开漏洞赏金计划|漏洞赏金计划|安全应急响应中心|SRC)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:^|\n)\s*(?:Program|Programme|Company|Target|项目名称|公司名称|目标公司)\s*[:：]\s*([^\n|]{2,40})",
+        re.IGNORECASE,
+    ),
 )
 
 
@@ -107,7 +126,9 @@ def infer_program_display_name(text: str) -> str:
     raw = str(text or "").strip()
     if len(raw) < 4:
         return ""
-    has_vdp_cue = bool(re.search(r"\b(vdp|bounty|scope|disclosure|赏金|漏洞|范围)\b", raw, re.IGNORECASE))
+    has_vdp_cue = bool(
+        re.search(r"\b(vdp|bounty|scope|disclosure|赏金|漏洞|范围)\b", raw, re.IGNORECASE)
+    )
 
     for pat in _VDP_TITLE_PATTERNS:
         m = pat.search(raw[:1600])
@@ -127,7 +148,21 @@ def infer_program_display_name(text: str) -> str:
         if len(parts) < 2:
             continue
         tld = parts[-1]
-        if tld in {"js", "css", "png", "jpg", "svg", "json", "xml", "har", "txt", "md", "py", "exe", "zip"}:
+        if tld in {
+            "js",
+            "css",
+            "png",
+            "jpg",
+            "svg",
+            "json",
+            "xml",
+            "har",
+            "txt",
+            "md",
+            "py",
+            "exe",
+            "zip",
+        }:
             continue
         brand = parts[-2]
         if len(brand) < 2:
@@ -304,8 +339,8 @@ class ProgramRegistry:
                         continue
                     cols = [k for k in p if k != "id"]
                     dst.execute(
-                        f'INSERT INTO llm_profiles (id, {", ".join(cols)}) '
-                        f'VALUES (?, {", ".join("?" * len(cols))})',
+                        f"INSERT INTO llm_profiles (id, {', '.join(cols)}) "
+                        f"VALUES (?, {', '.join('?' * len(cols))})",
                         [p["id"], *[p[c] for c in cols]],
                     )
                 for key in ("openai_base_url", "openai_api_key", "openai_model", "max_ai_findings"):
@@ -379,7 +414,9 @@ class ProgramRegistry:
                 self._bootstrap_shared_llm(self._llm_db)
             return self._llm_db
 
-    def _llm_source_candidate(self, exclude: Path) -> tuple[list[dict[str, Any]], dict[str, str]] | None:
+    def _llm_source_candidate(
+        self, exclude: Path
+    ) -> tuple[list[dict[str, Any]], dict[str, str]] | None:
         """Pick a legacy per-company DB that already carries LLM profiles."""
         best: tuple[str, list[dict[str, Any]], dict[str, str]] | None = None
         data = self._read_index()
@@ -438,8 +475,8 @@ class ProgramRegistry:
                         continue
                     cols = [k for k in p if k != "id"]
                     dst.execute(
-                        f'INSERT INTO llm_profiles (id, {", ".join(cols)}) '
-                        f'VALUES (?, {", ".join("?" * len(cols))})',
+                        f"INSERT INTO llm_profiles (id, {', '.join(cols)}) "
+                        f"VALUES (?, {', '.join('?' * len(cols))})",
                         [p["id"], *[p[c] for c in cols]],
                     )
                 for key in (

@@ -1,4 +1,5 @@
 """Cost controls for the chat agent: stage tool routing, compact prompt, tool-output cap, read-only dedupe."""
+
 from __future__ import annotations
 
 import asyncio
@@ -30,27 +31,45 @@ def test_default_rounds_stage_routing_and_full_coverage(tmp_path) -> None:
         assert all_names <= covered, f"unrouted tools: {sorted(all_names - covered)}"
         conv = db.create_conversation(title="stage routing")
 
-        recon, is_eng = agent._select_tools_for_turn(conv, "对 acme.example 开始资产发现并绘制攻击面")
+        recon, is_eng = agent._select_tools_for_turn(
+            conv, "对 acme.example 开始资产发现并绘制攻击面"
+        )
         assert is_eng is False
         recon_names = {t["function"]["name"] for t in recon}
         assert {"asset_discover", "url_harvest", "arch_radar", "list_assets"} <= recon_names
         assert {"create_assessment_task", "update_assessment_task", "program_manage"} <= recon_names
-        assert not ({"semgrep_scan", "self_upgrade_plugin", "http_replay", "report_finding"} & recon_names)
-        assert len(json.dumps(recon, ensure_ascii=False)) < len(json.dumps(all_tools, ensure_ascii=False)) * 0.5
+        assert not (
+            {"semgrep_scan", "self_upgrade_plugin", "http_replay", "report_finding"} & recon_names
+        )
+        assert (
+            len(json.dumps(recon, ensure_ascii=False))
+            < len(json.dumps(all_tools, ensure_ascii=False)) * 0.5
+        )
 
-        code_tools, _ = agent._select_tools_for_turn(conv, "帮我审计这个 GitHub 仓库的 patch，做代码审计")
+        code_tools, _ = agent._select_tools_for_turn(
+            conv, "帮我审计这个 GitHub 仓库的 patch，做代码审计"
+        )
         code_names = {t["function"]["name"] for t in code_tools}
         assert {"git_clone_repo", "git_diff", "semgrep_scan", "read_workspace_file"} <= code_names
         assert not ({"asset_discover", "http_replay", "list_findings"} & code_names)
 
-        web_tools, _ = agent._select_tools_for_turn(conv, "用 http_replay 和 auth_matrix 验证这个越权")
+        web_tools, _ = agent._select_tools_for_turn(
+            conv, "用 http_replay 和 auth_matrix 验证这个越权"
+        )
         web_names = {t["function"]["name"] for t in web_tools}
         assert {"http_replay", "auth_matrix", "param_probe"} <= web_names
         assert not ({"semgrep_scan", "asset_discover", "read_workspace_file"} & web_names)
 
-        triage_tools, _ = agent._select_tools_for_turn(conv, "帮我汇总 findings 做研判，复核 hypotheses")
+        triage_tools, _ = agent._select_tools_for_turn(
+            conv, "帮我汇总 findings 做研判，复核 hypotheses"
+        )
         triage_names = {t["function"]["name"] for t in triage_tools}
-        assert {"list_findings", "critic_review", "retest_findings", "list_hypotheses"} <= triage_names
+        assert {
+            "list_findings",
+            "critic_review",
+            "retest_findings",
+            "list_hypotheses",
+        } <= triage_names
         assert not ({"asset_discover", "http_replay", "semgrep_scan"} & triage_names)
 
         general, _ = agent._select_tools_for_turn(conv, "你好")
@@ -95,7 +114,11 @@ def test_tool_content_hard_cap_keeps_counts_and_preview() -> None:
         "tool": "list_assets",
         "count": 50,
         "assets": [
-            {"id": f"a-{i}", "url": f"https://example.com/{i}/" + "x" * 400, "meta": {"k": "v" * 300}}
+            {
+                "id": f"a-{i}",
+                "url": f"https://example.com/{i}/" + "x" * 400,
+                "meta": {"k": "v" * 300},
+            }
             for i in range(50)
         ],
         "next_tool_hints": [{"tool": "nuclei_targeted", "reason": "verify"}],

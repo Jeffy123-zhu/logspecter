@@ -104,10 +104,7 @@ def test_asset_discover_persists_full_inventory_and_ranks_before_cap(
                     cmd,
                     0,
                     stdout=(
-                        "www.example.com\n"
-                        "api.example.com\n"
-                        "admin.example.com\n"
-                        "static.example.com\n"
+                        "www.example.com\napi.example.com\nadmin.example.com\nstatic.example.com\n"
                     ),
                     stderr="",
                 )

@@ -72,7 +72,9 @@ def test_browser_interact_real_click_fill_xhr_capture_and_scope_guard(tmp_path: 
             target_paths=["127.0.0.1"],
             triage_engine="web_audit",
         )
-        ctx = ToolContext(db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"])
+        ctx = ToolContext(
+            db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"]
+        )
         tool = BrowserInteractTool()
 
         res = tool.run(

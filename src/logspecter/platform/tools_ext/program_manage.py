@@ -85,9 +85,7 @@ class ProgramManageTool(BaseTool):
 
         if action == "status":
             current = registry.current_id()
-            meta = next(
-                (p for p in registry.list_programs() if p["id"] == current), None
-            )
+            meta = next((p for p in registry.list_programs() if p["id"] == current), None)
             return {
                 "status": "success",
                 "tool": self.name,

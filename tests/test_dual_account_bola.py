@@ -20,7 +20,11 @@ from logspecter.platform.tools_ext.dual_account_bola import DualAccountBolaTool
 
 
 def _make_fake_jwt(payload: dict[str, Any]) -> str:
-    hdr = base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode()).decode().rstrip("=")
+    hdr = (
+        base64.urlsafe_b64encode(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+        .decode()
+        .rstrip("=")
+    )
     body = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
     return f"{hdr}.{body}.fake_signature_do_not_leak"
 
@@ -61,7 +65,9 @@ def test_route_template_and_volatile_semantic_diff() -> None:
 
 
 def test_burp_xml_and_har_import_plus_bidirectional_bola_audit(tmp_path: Path) -> None:
-    jwt_a = _make_fake_jwt({"sub": "usr_alice_01", "email": "alice@corp.test", "tenant_id": "t_alpha"})
+    jwt_a = _make_fake_jwt(
+        {"sub": "usr_alice_01", "email": "alice@corp.test", "tenant_id": "t_alpha"}
+    )
     jwt_b = _make_fake_jwt({"sub": "usr_bob_02", "email": "bob@corp.test", "tenant_id": "t_beta"})
 
     # 1. Build a native Burp Suite XML export for Account A (includes static .js to verify filtering)
@@ -84,14 +90,24 @@ def test_burp_xml_and_har_import_plus_bidirectional_bola_audit(tmp_path: Path) -
     items_xml = "\n".join(
         [
             _xml_item("GET", "/static/app.js", "console.log(1);"),
-            _xml_item("GET", "/api/v1/orders/9001", '{"order_id":9001,"email":"alice@corp.test","total":500}'),
-            _xml_item("GET", "/api/v1/profile", '{"user":"alice","email":"alice@corp.test","role":"member"}'),
+            _xml_item(
+                "GET",
+                "/api/v1/orders/9001",
+                '{"order_id":9001,"email":"alice@corp.test","total":500}',
+            ),
+            _xml_item(
+                "GET",
+                "/api/v1/profile",
+                '{"user":"alice","email":"alice@corp.test","role":"member"}',
+            ),
             _xml_item(
                 "GET",
                 "/api/v1/invoices/550e8400-e29b-41d4-a716-446655440000",
                 '{"invoice":"inv-a","email":"alice@corp.test"}',
             ),
-            _xml_item("GET", "/api/v1/exports/8821", '{"export_id":8821,"owner":"alice@corp.test"}'),
+            _xml_item(
+                "GET", "/api/v1/exports/8821", '{"export_id":8821,"owner":"alice@corp.test"}'
+            ),
             _xml_item("DELETE", "/api/v1/orders/9001", '{"deleted":true}'),
         ]
     )
@@ -133,16 +149,25 @@ def test_burp_xml_and_har_import_plus_bidirectional_bola_audit(tmp_path: Path) -
             if is_a or is_b:
                 return httpx.Response(
                     200,
-                    json={"order_id": 9001, "email": "alice@corp.test", "total": 500, "request_id": "r1" if is_a else "r2"},
+                    json={
+                        "order_id": 9001,
+                        "email": "alice@corp.test",
+                        "total": 500,
+                        "request_id": "r1" if is_a else "r2",
+                    },
                 )
             return httpx.Response(401, json={"error": "unauthorized"})
 
         if path == "/api/v1/profile":
             # SAFE: returns each account's OWN profile data (same schema, distinct values)
             if is_a:
-                return httpx.Response(200, json={"user": "alice", "email": "alice@corp.test", "tier": "pro"})
+                return httpx.Response(
+                    200, json={"user": "alice", "email": "alice@corp.test", "tier": "pro"}
+                )
             if is_b:
-                return httpx.Response(200, json={"user": "bob", "email": "bob@corp.test", "tier": "free"})
+                return httpx.Response(
+                    200, json={"user": "bob", "email": "bob@corp.test", "tier": "free"}
+                )
             return httpx.Response(401, json={"error": "unauthorized"})
 
         if path.startswith("/api/v1/invoices/"):
@@ -158,7 +183,9 @@ def test_burp_xml_and_har_import_plus_bidirectional_bola_audit(tmp_path: Path) -
         if path == "/api/v1/orders/7777":
             # Reverse B->A BOLA: Account A can read Bob's order 7777
             if is_a or is_b:
-                return httpx.Response(200, json={"order_id": 7777, "email": "bob@corp.test", "total": 99})
+                return httpx.Response(
+                    200, json={"order_id": 7777, "email": "bob@corp.test", "total": 99}
+                )
             return httpx.Response(401, json={"error": "unauthorized"})
 
         return httpx.Response(404)
@@ -174,32 +201,70 @@ def test_burp_xml_and_har_import_plus_bidirectional_bola_audit(tmp_path: Path) -
         target_paths=["api.target.test"],
         triage_engine="web_audit",
     )
-    ctx = ToolContext(db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"])
+    ctx = ToolContext(
+        db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"]
+    )
     tool = _MockBolaTool()
 
-    res_a = tool.run({"action": "import_burp", "role": "account_a", "file_path": str(burp_file)}, ctx)
+    res_a = tool.run(
+        {"action": "import_burp", "role": "account_a", "file_path": str(burp_file)}, ctx
+    )
     assert res_a["status"] == "ok"
     assert res_a["format"] == "burp_xml"
     assert res_a["imported_requests"] == 5  # static .js filtered out
 
-    res_b = tool.run({"action": "import_burp", "role": "account_b", "file_path": str(har_file)}, ctx)
+    res_b = tool.run(
+        {"action": "import_burp", "role": "account_b", "file_path": str(har_file)}, ctx
+    )
     assert res_b["status"] == "ok"
     assert res_b["format"] == "har"
 
-    audit = tool.run({"action": "audit", "use_burp_proxy": False, "bidirectional": True, "allow_writes": False}, ctx)
+    audit = tool.run(
+        {"action": "audit", "use_burp_proxy": False, "bidirectional": True, "allow_writes": False},
+        ctx,
+    )
     assert audit["status"] == "ok"
 
     by_key = {(r["direction"], r["method"], r["url"]): r for r in audit["results"]}
-    assert by_key[("A_to_B", "GET", "https://api.target.test/api/v1/orders/9001")]["verdict"] == "CONFIRMED_BOLA_CANARY_LEAK"
-    assert by_key[("A_to_B", "GET", "https://api.target.test/api/v1/profile")]["verdict"] == "SAFE_OWN_DATA_ISOLATED"
-    assert by_key[("A_to_B", "GET", "https://api.target.test/api/v1/invoices/550e8400-e29b-41d4-a716-446655440000")]["verdict"] == "PROTECTED"
-    assert by_key[("A_to_B", "GET", "https://api.target.test/api/v1/exports/8821")]["verdict"] == "UNAUTH_PRIVATE_EXPOSURE"
-    assert by_key[("A_to_B", "DELETE", "https://api.target.test/api/v1/orders/9001")]["verdict"] == "WRITE_CANDIDATE_SKIPPED"
-    assert by_key[("B_to_A", "GET", "https://api.target.test/api/v1/orders/7777")]["verdict"] == "CONFIRMED_BOLA_CANARY_LEAK"
+    assert (
+        by_key[("A_to_B", "GET", "https://api.target.test/api/v1/orders/9001")]["verdict"]
+        == "CONFIRMED_BOLA_CANARY_LEAK"
+    )
+    assert (
+        by_key[("A_to_B", "GET", "https://api.target.test/api/v1/profile")]["verdict"]
+        == "SAFE_OWN_DATA_ISOLATED"
+    )
+    assert (
+        by_key[
+            (
+                "A_to_B",
+                "GET",
+                "https://api.target.test/api/v1/invoices/550e8400-e29b-41d4-a716-446655440000",
+            )
+        ]["verdict"]
+        == "PROTECTED"
+    )
+    assert (
+        by_key[("A_to_B", "GET", "https://api.target.test/api/v1/exports/8821")]["verdict"]
+        == "UNAUTH_PRIVATE_EXPOSURE"
+    )
+    assert (
+        by_key[("A_to_B", "DELETE", "https://api.target.test/api/v1/orders/9001")]["verdict"]
+        == "WRITE_CANDIDATE_SKIPPED"
+    )
+    assert (
+        by_key[("B_to_A", "GET", "https://api.target.test/api/v1/orders/7777")]["verdict"]
+        == "CONFIRMED_BOLA_CANARY_LEAK"
+    )
 
     # Zero raw JWTs leaked anywhere in returned output or redacted summary
     dumped = json.dumps(audit)
     assert jwt_a not in dumped
     assert jwt_b not in dumped
     assert "fake_signature_do_not_leak" not in dumped
-    assert DualAccountVault(tmp_path / ".dual_account_vault", eng["id"]).redacted_summary()["account_a"]["configured"] is True
+    assert (
+        DualAccountVault(tmp_path / ".dual_account_vault", eng["id"]).redacted_summary()[
+            "account_a"
+        ]["configured"]
+        is True
+    )

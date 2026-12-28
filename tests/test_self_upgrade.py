@@ -91,7 +91,9 @@ def test_incremental_worktree_open_read_search_edit_verify(tmp_path: Path) -> No
     assert opened["scaffolded"] is True
 
     try:
-        read_res = mgr.read_worktree_file("demo_inc_tool", opened["plugin_relpath"], start_line=1, end_line=40)
+        read_res = mgr.read_worktree_file(
+            "demo_inc_tool", opened["plugin_relpath"], start_line=1, end_line=40
+        )
         assert read_res["status"] == "success"
         assert "class DemoIncToolTool" in read_res["content"]
 
@@ -127,7 +129,9 @@ def test_engineer_mode_tool_slim_and_empty_reply_diagnostic() -> None:
         _ENGINEER_TOOL_NAMES=ChatAgent._ENGINEER_TOOL_NAMES,
         _is_engineer_turn=ChatAgent._is_engineer_turn,
     )
-    slim_tools, is_eng = ChatAgent._select_tools_for_turn(fake_agent, {"agent_type": "auto"}, "用 self_upgrade_plugin 写个插件")
+    slim_tools, is_eng = ChatAgent._select_tools_for_turn(
+        fake_agent, {"agent_type": "auto"}, "用 self_upgrade_plugin 写个插件"
+    )
     assert is_eng is True
     assert 1 <= len(slim_tools) <= 6
     names = {t["function"]["name"] for t in slim_tools}
@@ -142,4 +146,3 @@ def test_engineer_mode_tool_slim_and_empty_reply_diagnostic() -> None:
     )
     assert "content_filter" in diag
     assert "18279" in diag
-

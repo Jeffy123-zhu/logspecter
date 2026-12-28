@@ -31,7 +31,9 @@ def test_nuclei_auto_tags_and_waf_safe_mode_from_inventory(tmp_path: Path) -> No
         ],
         source_tool="asset_discover",
     )
-    ctx = ToolContext(db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"])
+    ctx = ToolContext(
+        db=db, workspace_root=tmp_path, repos_dir=tmp_path / "repos", engagement_id=eng["id"]
+    )
     tool = NucleiTargetedTool()
 
     # Even without explicit tags, inventory fingerprint auto-populates tags & passes validation

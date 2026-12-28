@@ -23,29 +23,86 @@ from urllib.parse import parse_qs, urlparse
 
 _STATIC_EXTS = frozenset(
     {
-        ".js", ".mjs", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp",
-        ".ico", ".woff", ".woff2", ".ttf", ".eot", ".map", ".mp4", ".mp3", ".pdf",
+        ".js",
+        ".mjs",
+        ".css",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".svg",
+        ".webp",
+        ".ico",
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".eot",
+        ".map",
+        ".mp4",
+        ".mp3",
+        ".pdf",
     }
 )
 _AUTH_HEADER_NAMES = frozenset(
     {
-        "authorization", "cookie", "x-auth-token", "x-access-token", "x-api-key",
-        "x-csrf-token", "x-xsrf-token", "x-tenant-id", "x-org-id", "x-session-id",
+        "authorization",
+        "cookie",
+        "x-auth-token",
+        "x-access-token",
+        "x-api-key",
+        "x-csrf-token",
+        "x-xsrf-token",
+        "x-tenant-id",
+        "x-org-id",
+        "x-session-id",
     }
 )
 _SKIP_REPLAY_HEADERS = frozenset(
     {
-        "host", "content-length", "connection", "accept-encoding", "transfer-encoding",
-        "upgrade-insecure-requests", "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest",
-        "sec-fetch-user", "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform",
+        "host",
+        "content-length",
+        "connection",
+        "accept-encoding",
+        "transfer-encoding",
+        "upgrade-insecure-requests",
+        "sec-fetch-site",
+        "sec-fetch-mode",
+        "sec-fetch-dest",
+        "sec-fetch-user",
+        "sec-ch-ua",
+        "sec-ch-ua-mobile",
+        "sec-ch-ua-platform",
     }
 )
 _VOLATILE_KEYS = frozenset(
     {
-        "timestamp", "ts", "time", "created_at", "updated_at", "last_seen", "date",
-        "request_id", "requestid", "req_id", "trace_id", "traceid", "correlation_id",
-        "span_id", "nonce", "csrf", "csrf_token", "xsrf_token", "etag", "expires_at",
-        "expires_in", "exp", "iat", "jti", "server_time", "latency_ms", "duration_ms",
+        "timestamp",
+        "ts",
+        "time",
+        "created_at",
+        "updated_at",
+        "last_seen",
+        "date",
+        "request_id",
+        "requestid",
+        "req_id",
+        "trace_id",
+        "traceid",
+        "correlation_id",
+        "span_id",
+        "nonce",
+        "csrf",
+        "csrf_token",
+        "xsrf_token",
+        "etag",
+        "expires_at",
+        "expires_in",
+        "exp",
+        "iat",
+        "jti",
+        "server_time",
+        "latency_ms",
+        "duration_ms",
     }
 )
 _EMAIL_RE = re.compile(r"\b[a-zA-Z0-9._%+-]{2,64}@[a-zA-Z0-9.-]{2,64}\.[a-zA-Z]{2,12}\b")
@@ -61,7 +118,9 @@ _OBJECT_ID_KEY_RE = re.compile(
 )
 
 
-def is_burp_proxy_listening(host: str = "127.0.0.1", port: int = 8080, timeout: float = 0.35) -> bool:
+def is_burp_proxy_listening(
+    host: str = "127.0.0.1", port: int = 8080, timeout: float = 0.35
+) -> bool:
     try:
         with socket.create_connection((host, port), timeout=timeout):
             return True
@@ -170,7 +229,17 @@ def extract_private_canaries(
     for k, v in (headers or {}).items():
         if k.lower() in _AUTH_HEADER_NAMES:
             claims = decode_jwt_claims_unverified(str(v))
-            for ck in ("sub", "email", "username", "preferred_username", "user_id", "uid", "tenant_id", "org_id", "account_id"):
+            for ck in (
+                "sub",
+                "email",
+                "username",
+                "preferred_username",
+                "user_id",
+                "uid",
+                "tenant_id",
+                "org_id",
+                "account_id",
+            ):
                 val = claims.get(ck)
                 if val is not None:
                     s = str(val).strip()
@@ -208,7 +277,9 @@ def strip_volatile_json(obj: Any, *, depth: int = 0) -> Any:
     return obj
 
 
-def _flatten_json_paths(obj: Any, prefix: str = "", out: dict[str, str] | None = None) -> dict[str, str]:
+def _flatten_json_paths(
+    obj: Any, prefix: str = "", out: dict[str, str] | None = None
+) -> dict[str, str]:
     if out is None:
         out = {}
     if isinstance(obj, dict):
@@ -304,12 +375,14 @@ def parse_burp_xml_or_har(file_path: Path, *, max_entries: int = 200) -> dict[st
         return _parse_har(raw_text, max_entries=max_entries)
     if raw_text.startswith("<"):
         return _parse_burp_xml(raw_text, max_entries=max_entries)
-    raise ValueError("Unsupported capture format: expected Burp Suite XML (<items>) or HAR 1.2 JSON")
+    raise ValueError(
+        "Unsupported capture format: expected Burp Suite XML (<items>) or HAR 1.2 JSON"
+    )
 
 
 def _parse_har(raw_text: str, *, max_entries: int) -> dict[str, Any]:
     data = json.loads(raw_text)
-    entries = ((data.get("log") or {}).get("entries") or [])
+    entries = (data.get("log") or {}).get("entries") or []
     merged_auth_headers: dict[str, str] = {}
     requests: list[dict[str, Any]] = []
     seen_routes: set[tuple[str, str]] = set()

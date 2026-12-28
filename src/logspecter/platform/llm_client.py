@@ -835,7 +835,8 @@ class LLMClient:
                     temperature=0,
                 )
             else:
-                assert self._client is not None
+                if self._client is None:
+                    raise RuntimeError("API client is not configured")
                 resp = await self._client.chat.completions.create(
                     model=self.model,
                     messages=[{"role": "user", "content": probe_prompt}],
@@ -1090,8 +1091,7 @@ class LLMClient:
             if text:
                 yield {"type": "delta", "content": text}
             assembled_tcs = [
-                _serialize_tool_call(tc)
-                for tc in (getattr(msg, "tool_calls", None) or [])
+                _serialize_tool_call(tc) for tc in (getattr(msg, "tool_calls", None) or [])
             ]
             usage = getattr(resp, "usage", None)
             in_tok = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0
@@ -1128,8 +1128,7 @@ class LLMClient:
             if text:
                 yield {"type": "delta", "content": text}
             assembled_tcs = [
-                _serialize_tool_call(tc)
-                for tc in (getattr(msg, "tool_calls", None) or [])
+                _serialize_tool_call(tc) for tc in (getattr(msg, "tool_calls", None) or [])
             ]
             usage = getattr(resp, "usage", None)
             in_tok = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0
@@ -1338,7 +1337,8 @@ class LLMClient:
                 client, extra = await self._resolve_chat_client(
                     self._session_headers(engagement_id)
                 )
-                assert client is not None
+                if client is None:
+                    raise RuntimeError("Chat client is not configured")
                 kwargs: dict[str, Any] = {
                     "model": self.model,
                     "messages": msgs,
@@ -1422,7 +1422,8 @@ class LLMClient:
                 )
             else:
                 client, extra = await self._resolve_chat_client(self._session_headers(eng_id))
-                assert client is not None
+                if client is None:
+                    raise RuntimeError("Chat client is not configured")
                 kwargs: dict[str, Any] = {
                     "model": self.model,
                     "messages": msgs,

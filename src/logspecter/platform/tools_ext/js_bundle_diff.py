@@ -20,7 +20,10 @@ from urllib.parse import urljoin, urlparse, urlunparse
 
 from logspecter.platform.db import normalize_root_domain
 from logspecter.platform.tools import BaseTool, ToolContext, redact_text_with_logspecter
-from logspecter.platform.tools_ext.http_replay import _EXTERNAL_JS_RE, load_httpx
+from logspecter.platform.tools_ext.http_replay import (
+    extract_external_js_sources,
+    load_httpx,
+)
 from logspecter.platform.tools_ext.js_api_extract import extract_endpoints_from_js
 
 _HASH_SEGMENT_RE = re.compile(r"([.-])([0-9a-f]{6,32}|[A-Za-z0-9_-]{8,16})(?=\.(?:m?js)$)", re.I)
@@ -440,10 +443,7 @@ class JsBundleDiffTool(BaseTool):
                 )
                 if is_html and not parsed.path.lower().endswith((".js", ".mjs")):
                     script_urls: list[str] = []
-                    for m in _EXTERNAL_JS_RE.finditer(body):
-                        src = m.group(1).strip()
-                        if not src or src.startswith("data:"):
-                            continue
+                    for src in extract_external_js_sources(body):
                         abs_js = urljoin(raw_url, src)
                         if abs_js not in script_urls:
                             script_urls.append(abs_js)

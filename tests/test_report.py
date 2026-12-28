@@ -71,8 +71,11 @@ class TestRedaction:
         assert redact.mask("") == "<empty>"
 
     def test_fingerprint_is_stable_and_rule_scoped(self) -> None:
-        assert redact.fingerprint("r", SECRET) == redact.fingerprint("r", SECRET)
-        assert redact.fingerprint("r", SECRET) != redact.fingerprint("other", SECRET)
+        first = redact.fingerprint("r", SECRET)
+        second = redact.fingerprint("r", SECRET)
+        other_rule = redact.fingerprint("other", SECRET)
+        assert first == second
+        assert first != other_rule
         assert len(redact.fingerprint("r", SECRET)) == 16
 
     def test_mask_line(self) -> None:
