@@ -14,6 +14,8 @@ import threading
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from logspecter.platform.db import PlatformDB
 from logspecter.platform.tools import ToolRunner
 from logspecter.platform.tools_ext import cloud_bucket_enum as cbe
@@ -387,6 +389,21 @@ class _QuietHandler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
 
+def _chromium_available() -> bool:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return False
+    try:
+        with sync_playwright() as pw:
+            return Path(pw.chromium.executable_path).exists()
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(
+    not _chromium_available(), reason="Playwright Chromium browser is not installed"
+)
 def test_dom_xss_taint_probe_real_chromium(tmp_path) -> None:
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _QuietHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()

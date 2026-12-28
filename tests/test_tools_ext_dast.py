@@ -327,7 +327,9 @@ def test_asset_discover_probe_from_inventory_pages_unprobed_hosts(
     db, runner = _runner(tmp_path, "inventory_probe.db")
     hosts = ["admin.example.com", "api.example.com", "www.example.com"]
     seen_inputs: list[list[str]] = []
-    monkeypatch.setattr(shutil, "which", _fake_which({"httpx": "/usr/bin/httpx"}))
+    monkeypatch.setattr(
+        shutil, "which", _fake_which({"subfinder": "/usr/bin/subfinder", "httpx": "/usr/bin/httpx"})
+    )
 
     def fake_run(cmd, **kwargs):
         if Path(cmd[0]).name.lower().removesuffix(".exe") != "httpx":

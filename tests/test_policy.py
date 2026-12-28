@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -96,7 +97,12 @@ def test_runtime_parking_after_four_distinct_auth_walls() -> None:
         PARKED.clear(eid)
 
 
-def test_http_replay_param_probe_and_report_finding_are_blocked(tmp_path: Path) -> None:
+def test_http_replay_param_probe_and_report_finding_are_blocked(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(
+        shutil, "which", lambda b: f"/usr/bin/{b}" if b in {"subfinder", "httpx"} else None
+    )
     db, runner = _runner(tmp_path, "policy_gate.db")
     try:
         eid = _task(runner, "nasa.gov")

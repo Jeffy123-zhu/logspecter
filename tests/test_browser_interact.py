@@ -7,6 +7,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+import pytest
+
 from logspecter.platform.db import PlatformDB
 from logspecter.platform.tools import ToolContext
 from logspecter.platform.tools_ext.browser_interact import BrowserInteractTool
@@ -59,6 +61,21 @@ class _DemoHandler(BaseHTTPRequestHandler):
         self.wfile.write(_SPA_HTML.encode())
 
 
+def _chromium_available() -> bool:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return False
+    try:
+        with sync_playwright() as pw:
+            return Path(pw.chromium.executable_path).exists()
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(
+    not _chromium_available(), reason="Playwright Chromium browser is not installed"
+)
 def test_browser_interact_real_click_fill_xhr_capture_and_scope_guard(tmp_path: Path) -> None:
     srv = HTTPServer(("127.0.0.1", 0), _DemoHandler)
     port = srv.server_address[1]

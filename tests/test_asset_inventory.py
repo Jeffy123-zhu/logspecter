@@ -95,7 +95,7 @@ def test_asset_discover_persists_full_inventory_and_ranks_before_cap(
         monkeypatch.setattr(
             shutil,
             "which",
-            lambda b: "/usr/bin/subfinder" if b == "subfinder" else None,
+            lambda b: f"/usr/bin/{b}" if b in {"subfinder", "httpx"} else None,
         )
 
         def fake_run(cmd, **kwargs):
