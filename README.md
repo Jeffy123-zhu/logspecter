@@ -7,9 +7,17 @@
 Flat ~35 MiB streaming secret scanner, local LLM/MCP redaction shield, `SpecterQL` engine, and post-leak blast-radius analyzer. The core scanner is 100% offline, with zero outbound calls.
 
 <p>
+  <a href="https://pepy.tech/project/logspecter"><img src="https://img.shields.io/pepy/dt/logspecter?style=flat-square&color=4F46E5&label=PyPI%20downloads" alt="PyPI Total Downloads"></a>
+  <a href="https://pepy.tech/project/logspecter"><img src="https://static.pepy.tech/personalized-badge/logspecter?period=month&units=international_system&left_color=grey&right_color=blue&left_text=monthly%20downloads" alt="PyPI Monthly Downloads"></a>
   <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/v/logspecter.svg?style=flat-square&color=0284C7" alt="PyPI version"></a>
-  <a href="https://pypi.org/project/logspecter/"><img src="https://img.shields.io/pypi/pyversions/logspecter.svg?style=flat-square" alt="Python versions"></a>
+  <a href="https://github.com/BlackArch/blackarch/tree/master/packages/logspecter"><img src="https://img.shields.io/badge/BlackArch%20Linux-official-1793D1?style=flat-square&logo=archlinux&logoColor=white" alt="BlackArch Linux"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=logspecter"><img src="https://img.shields.io/badge/MCP%20Registry-active-0F766E?style=flat-square" alt="Official MCP Registry"></a>
+  <a href="https://glama.ai/mcp/servers/Jeffy123-zhu/logspecter"><img src="https://img.shields.io/badge/Glama%20MCP-rated%20A-16A34A?style=flat-square" alt="Glama MCP Rated A"></a>
+  <a href="https://github.com/marketplace/actions/logspecter-secret-scan"><img src="https://img.shields.io/badge/GitHub%20Marketplace-Action-7C3AED?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Marketplace"></a>
+  <br/>
   <a href="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml"><img src="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI Status"></a>
+  <a href="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/codeql.yml"><img src="https://github.com/Jeffy123-zhu/logspecter/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a>
+  <a href="https://github.com/Jeffy123-zhu/logspecter/attestations"><img src="https://img.shields.io/badge/SLSA-Level%203-2563EB?style=flat-square" alt="SLSA Level 3 Provenance"></a>
   <a href="https://www.bestpractices.dev/projects/14441"><img src="https://www.bestpractices.dev/projects/14441/badge" alt="OpenSSF Best Practices"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Jeffy123-zhu/logspecter"><img src="https://api.scorecard.dev/projects/github.com/Jeffy123-zhu/logspecter/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://sonarcloud.io/summary/new_code?id=Jeffy123-zhu_logspecter"><img src="https://sonarcloud.io/api/project_badges/measure?project=Jeffy123-zhu_logspecter&metric=alert_status" alt="Quality Gate Status"></a>
@@ -391,21 +399,6 @@ flowchart LR
 | Plugin SDK (`Rule`/`Schema`/`Validator`/`Exporter`) | yes | no | no | plugins |
 | Live credential verification | no | no | yes | — |
 | Git history scanning | no | yes | yes | — |
-
----
-
-## Distribution &amp; provenance
-
-LogSpecter is also distributed or recognized through these channels. These are informational badges, kept separate from the health signals at the top of this README:
-
-<p>
-  <a href="https://pepy.tech/project/logspecter"><img src="https://img.shields.io/pepy/dt/logspecter?style=flat-square&color=4F46E5" alt="PyPI Downloads"></a>
-  <a href="https://github.com/BlackArch/blackarch/tree/master/packages/logspecter"><img src="https://img.shields.io/badge/BlackArch%20Linux-official-1793D1?style=flat-square&logo=archlinux&logoColor=white" alt="BlackArch Linux"></a>
-  <a href="https://registry.modelcontextprotocol.io/v0/servers?search=logspecter"><img src="https://img.shields.io/badge/MCP%20Registry-active-0F766E?style=flat-square" alt="Official MCP Registry"></a>
-  <a href="https://glama.ai/mcp/servers/Jeffy123-zhu/logspecter"><img src="https://img.shields.io/badge/Glama%20MCP-rated%20A-16A34A?style=flat-square" alt="Glama MCP Rated A"></a>
-  <a href="https://github.com/marketplace/actions/logspecter-secret-scan"><img src="https://img.shields.io/badge/GitHub%20Marketplace-LogSpecter%20Action-7C3AED?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Marketplace"></a>
-  <a href="https://github.com/Jeffy123-zhu/logspecter/attestations"><img src="https://img.shields.io/badge/SLSA-Level%203-2563EB?style=flat-square" alt="SLSA Level 3 Provenance"></a>
-</p>
 
 ---
 

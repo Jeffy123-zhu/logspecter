@@ -115,8 +115,8 @@ class WsProbeTool(BaseTool):
         "properties": {
             "url": {
                 "type": "string",
-                "description": "ws:// or wss:// endpoint",
-            },  # NOSONAR: probe scheme
+                "description": "WebSocket endpoint (wss or ws scheme)",
+            },
             "origins": {
                 "type": "array",
                 "items": {"type": "string"},

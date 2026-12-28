@@ -42,6 +42,8 @@ from logspecter.platform.tools_ext._config import (
 )
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
+from ._compat import timeout_scope
+
 _TITLE_RE = re.compile(r"<title\b[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 _DEFAULT_MAX_RPS = 15.0
 _MAX_RPS_CEILING = 100.0
@@ -399,25 +401,27 @@ class ParamProbeTool(BaseTool):
         chunks: list[bytes] = []
         total_bytes = 0
         try:
-            async with asyncio.timeout(req_timeout):
-                async with client.stream(
+            async with (
+                timeout_scope(req_timeout),
+                client.stream(
                     "GET",
                     target_url,
                     headers={"User-Agent": "LogSpecter-ParamProbe/1.0", **headers},
-                ) as resp:
-                    status = int(resp.status_code)
-                    ctype = str(resp.headers.get("content-type") or "")
-                    location = str(resp.headers.get("location") or "")
-                    declared_len = resp.headers.get("content-length")
-                    async for chunk in resp.aiter_bytes(chunk_size=_STREAM_CHUNK_SIZE):
-                        if not chunk:
-                            continue
-                        take = min(len(chunk), _MAX_RESPONSE_BYTES - total_bytes)
-                        if take > 0:
-                            chunks.append(chunk[:take])
-                            total_bytes += take
-                        if total_bytes >= _MAX_RESPONSE_BYTES:
-                            break
+                ) as resp,
+            ):
+                status = int(resp.status_code)
+                ctype = str(resp.headers.get("content-type") or "")
+                location = str(resp.headers.get("location") or "")
+                declared_len = resp.headers.get("content-length")
+                async for chunk in resp.aiter_bytes(chunk_size=_STREAM_CHUNK_SIZE):
+                    if not chunk:
+                        continue
+                    take = min(len(chunk), _MAX_RESPONSE_BYTES - total_bytes)
+                    if take > 0:
+                        chunks.append(chunk[:take])
+                        total_bytes += take
+                    if total_bytes >= _MAX_RESPONSE_BYTES:
+                        break
         except Exception as exc:
             return {"ok": False, "reason": f"{type(exc).__name__}"}
 

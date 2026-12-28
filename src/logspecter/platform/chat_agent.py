@@ -833,11 +833,16 @@ class ChatAgent:
             if target:
                 discovered.append(target)
         elif tool_name == "mobile_static_audit":
-            for item in (result.get("analyses") or [])[:5]:
-                if isinstance(item, dict):
-                    for u in (item.get("api_hosts") or [])[:20]:
-                        if str(u).strip():
-                            discovered.append(str(u).strip())
+            analyses = result.get("analyses")
+            if isinstance(analyses, list):
+                for item in analyses[:5]:
+                    if isinstance(item, dict):
+                        api_hosts = item.get("api_hosts")
+                        if isinstance(api_hosts, list):
+                            for u in api_hosts[:20]:
+                                text = str(u).strip()
+                                if text:
+                                    discovered.append(text)
         return normalize_assessment_targets(discovered)
 
     async def _sync_tool_result_to_task(

@@ -27,6 +27,8 @@ from logspecter.platform.tools import BaseTool, ToolContext
 from logspecter.platform.tools_ext._config import get_section, load_toolchain_config
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
+from ._compat import timeout_scope
+
 _TITLE_RE = re.compile(r"<title\b[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 _DEFAULT_MAX_RATE = 8.0
 _MAX_RATE_CEILING = 50.0
@@ -204,38 +206,38 @@ class AuthMatrixTool(BaseTool):
         headers = {"User-Agent": "LogSpecter-AuthMatrix/1.0", **identity["headers"]}
         chunks = bytearray()
         try:
-            async with asyncio.timeout(min(_PER_REQ_TIMEOUT, remaining)):
-                async with client.stream(
+            async with (
+                timeout_scope(min(_PER_REQ_TIMEOUT, remaining)),
+                client.stream(
                     method,
                     url,
                     headers=headers,
                     content=body.encode("utf-8") if body and method == "POST" else None,
-                ) as resp:
-                    async for chunk in resp.aiter_bytes():
-                        remaining_bytes = _MAX_RESPONSE_BYTES - len(chunks)
-                        if remaining_bytes <= 0:
-                            break
-                        chunks.extend(chunk[:remaining_bytes])
-                    raw = bytes(chunks)
-                    text = raw.decode("utf-8", errors="replace")
-                    title_match = _TITLE_RE.search(text)
-                    title = (
-                        re.sub(r"\s+", " ", title_match.group(1)).strip()[:120]
-                        if title_match
-                        else ""
-                    )
-                    return {
-                        "ok": True,
-                        "identity": identity["label"],
-                        "anonymous": bool(identity["anonymous"]),
-                        "status_code": int(resp.status_code),
-                        "content_length": len(raw),
-                        "body_hash": hashlib.sha256(raw[:65536]).hexdigest()[:16] if raw else "",
-                        "title": self.redact_text(title),
-                        "content_type": str(resp.headers.get("content-type") or ""),
-                        "redirect_location": str(resp.headers.get("location") or ""),
-                        "snippet": self.redact_text(text[:200].strip()),
-                    }
+                ) as resp,
+            ):
+                async for chunk in resp.aiter_bytes():
+                    remaining_bytes = _MAX_RESPONSE_BYTES - len(chunks)
+                    if remaining_bytes <= 0:
+                        break
+                    chunks.extend(chunk[:remaining_bytes])
+                raw = bytes(chunks)
+                text = raw.decode("utf-8", errors="replace")
+                title_match = _TITLE_RE.search(text)
+                title = (
+                    re.sub(r"\s+", " ", title_match.group(1)).strip()[:120] if title_match else ""
+                )
+                return {
+                    "ok": True,
+                    "identity": identity["label"],
+                    "anonymous": bool(identity["anonymous"]),
+                    "status_code": int(resp.status_code),
+                    "content_length": len(raw),
+                    "body_hash": hashlib.sha256(raw[:65536]).hexdigest()[:16] if raw else "",
+                    "title": self.redact_text(title),
+                    "content_type": str(resp.headers.get("content-type") or ""),
+                    "redirect_location": str(resp.headers.get("location") or ""),
+                    "snippet": self.redact_text(text[:200].strip()),
+                }
         except Exception as exc:
             return {
                 "ok": False,

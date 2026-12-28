@@ -24,6 +24,8 @@ from logspecter.platform.tools import BaseTool, ToolContext
 from logspecter.platform.tools_ext._transport import curl_request, transport_choice
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
+from ._compat import timeout_scope
+
 _SAFE_HOST_RE = re.compile(
     r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
@@ -420,29 +422,29 @@ class UrlHarvestTool(BaseTool):
                         chunks: list[bytes] = []
                         total_bytes = 0
                         try:
-                            async with asyncio.timeout(per_req):
-                                async with client.stream(
+                            async with (
+                                timeout_scope(per_req),
+                                client.stream(
                                     "GET",
                                     target_u,
                                     headers={"User-Agent": "LogSpecter-UrlHarvest/1.0"},
-                                ) as resp:
-                                    ctype = (resp.headers.get("content-type") or "").lower()
-                                    if ctype and not any(
-                                        t in ctype
-                                        for t in ("html", "xml", "json", "javascript", "text/")
-                                    ):
-                                        return target_u, depth, []
-                                    async for chunk in resp.aiter_bytes(
-                                        chunk_size=_STREAM_CHUNK_SIZE
-                                    ):
-                                        if not chunk:
-                                            continue
-                                        take = min(len(chunk), _MAX_RESPONSE_BYTES - total_bytes)
-                                        if take > 0:
-                                            chunks.append(chunk[:take])
-                                            total_bytes += take
-                                        if total_bytes >= _MAX_RESPONSE_BYTES:
-                                            break
+                                ) as resp,
+                            ):
+                                ctype = (resp.headers.get("content-type") or "").lower()
+                                if ctype and not any(
+                                    t in ctype
+                                    for t in ("html", "xml", "json", "javascript", "text/")
+                                ):
+                                    return target_u, depth, []
+                                async for chunk in resp.aiter_bytes(chunk_size=_STREAM_CHUNK_SIZE):
+                                    if not chunk:
+                                        continue
+                                    take = min(len(chunk), _MAX_RESPONSE_BYTES - total_bytes)
+                                    if take > 0:
+                                        chunks.append(chunk[:take])
+                                        total_bytes += take
+                                    if total_bytes >= _MAX_RESPONSE_BYTES:
+                                        break
                         except Exception:
                             return target_u, depth, []
                         text = b"".join(chunks).decode("utf-8", errors="replace")

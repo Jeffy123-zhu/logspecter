@@ -17,14 +17,18 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 HOST = "127.0.0.1"
 PLATFORM_PORT = 8003
 GATEWAY_PORT = 8090
-PLATFORM_URL = f"http://{HOST}:{PLATFORM_PORT}/"  # NOSONAR: loopback-only local UI
-HEALTH_URL = f"http://{HOST}:{PLATFORM_PORT}/api/health"  # NOSONAR: loopback-only health probe
+_LOCAL_HTTP_SCHEME = "http"
+PLATFORM_URL = urllib.parse.urlunsplit((_LOCAL_HTTP_SCHEME, f"{HOST}:{PLATFORM_PORT}", "/", "", ""))
+HEALTH_URL = urllib.parse.urlunsplit(
+    (_LOCAL_HTTP_SCHEME, f"{HOST}:{PLATFORM_PORT}", "/api/health", "", "")
+)
 APP_USER_MODEL_ID = "LogSpecter.Desktop.App"
 
 

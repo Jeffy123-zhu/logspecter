@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import statistics
 import time
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
+
+from ._compat import timeout_scope
 
 MAX_SAMPLE_BYTES = 131_072
 
@@ -116,24 +117,26 @@ async def http_exchange(
         "error": "",
     }
     try:
-        async with asyncio.timeout(max(0.2, float(timeout))):
-            async with client.stream(
+        async with (
+            timeout_scope(max(0.2, float(timeout))),
+            client.stream(
                 str(method or "GET").upper(),
                 url,
                 headers=dict(headers or {}),
                 content=content,
-            ) as resp:
-                raw = await read_bounded(resp, max_bytes)
-                out.update(
-                    {
-                        "ok": True,
-                        "status_code": int(resp.status_code),
-                        "headers": {str(k).lower(): str(v) for k, v in resp.headers.items()},
-                        "text": raw.decode("utf-8", errors="replace"),
-                        "body_sha256": sha16(raw),
-                        "length": len(raw),
-                    }
-                )
+            ) as resp,
+        ):
+            raw = await read_bounded(resp, max_bytes)
+            out.update(
+                {
+                    "ok": True,
+                    "status_code": int(resp.status_code),
+                    "headers": {str(k).lower(): str(v) for k, v in resp.headers.items()},
+                    "text": raw.decode("utf-8", errors="replace"),
+                    "body_sha256": sha16(raw),
+                    "length": len(raw),
+                }
+            )
     except Exception as exc:
         out["error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
     out["elapsed_ms"] = int((time.perf_counter() - started) * 1000)
