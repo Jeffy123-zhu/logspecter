@@ -1360,44 +1360,36 @@
       border-radius: 999px;
     }
     ::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 134, 0.44); }
-    /* ── Execution plan: one solid card, calm hierarchy, native light/dark surfaces ── */
+    /* ── Execution plan: inline, borderless — the plan IS the live activity indicator ── */
     :root {
-      --plan-surface: #ffffff;
-      --plan-header: #fafafa;
-      --plan-header-hover: #f5f5f6;
-      --plan-border: rgba(15, 23, 42, .085);
-      --plan-hairline: rgba(15, 23, 42, .07);
-      --plan-text: #18181b;
-      --plan-text-soft: #27272a;
-      --plan-muted: #71717a;
-      --plan-faint: #a1a1aa;
-      --plan-code-bg: #f4f4f5;
-      --plan-code-border: rgba(15, 23, 42, .055);
-      --plan-ok: #16a34a;
-      --plan-active: #0071e3;
-      --plan-failed: #dc2626;
-      --plan-ring: rgba(15, 23, 42, .16);
-      --plan-shadow: 0 1px 2px rgba(15, 23, 42, .045);
+      --pi-label: #1d1d1f;
+      --pi-secondary: rgba(60, 60, 67, .78);
+      --pi-tertiary: rgba(60, 60, 67, .46);
+      --pi-quaternary: rgba(60, 60, 67, .28);
+      --pi-icon: rgba(60, 60, 67, .58);
+      --pi-ok: #1f8a4c;
+      --pi-active: #0071e3;
+      --pi-glow: rgba(0, 113, 227, .12);
+      --pi-ok-glow: rgba(31, 138, 76, .10);
+      --pi-failed: #d70015;
+      --pi-failed-glow: rgba(215, 0, 21, .10);
+      --pi-code: rgba(118, 118, 128, .115);
     }
     html.dark {
-      --plan-surface: #171b25;
-      --plan-header: #1c212d;
-      --plan-header-hover: #222837;
-      --plan-border: rgba(255, 255, 255, .10);
-      --plan-hairline: rgba(255, 255, 255, .07);
-      --plan-text: #f4f4f5;
-      --plan-text-soft: #e4e4e7;
-      --plan-muted: #a1a1aa;
-      --plan-faint: #71717a;
-      --plan-code-bg: rgba(255, 255, 255, .06);
-      --plan-code-border: rgba(255, 255, 255, .075);
-      --plan-ok: #34d399;
-      --plan-active: #60a5fa;
-      --plan-failed: #fb7185;
-      --plan-ring: rgba(255, 255, 255, .22);
-      --plan-shadow: 0 1px 2px rgba(0, 0, 0, .28);
+      --pi-label: #f5f5f7;
+      --pi-secondary: rgba(235, 235, 245, .78);
+      --pi-tertiary: rgba(235, 235, 245, .46);
+      --pi-quaternary: rgba(235, 235, 245, .24);
+      --pi-icon: rgba(235, 235, 245, .55);
+      --pi-ok: #34d399;
+      --pi-active: #60a5fa;
+      --pi-glow: rgba(96, 165, 250, .15);
+      --pi-ok-glow: rgba(52, 211, 153, .13);
+      --pi-failed: #fb7185;
+      --pi-failed-glow: rgba(251, 113, 133, .13);
+      --pi-code: rgba(235, 235, 245, .10);
     }
-    /* The plan lives in its own right-hand rail: no overlay, no reserved modal space. */
+    /* No right rail: the plan is a normal flex child of the message stream. */
     .chat-stage {
       display: flex; flex: 1; min-width: 0; min-height: 0;
       overflow: hidden; position: relative;
@@ -1406,128 +1398,112 @@
       display: flex; flex: 1; flex-direction: column;
       min-width: 0; min-height: 0; position: relative;
     }
-    .chat-plan-rail {
-      flex: 0 0 376px; width: 376px; box-sizing: border-box;
-      padding: 22px 24px 0 0; min-height: 0;
-      display: flex; flex-direction: column; align-items: stretch;
-      overflow-y: auto; overflow-x: hidden;
-    }
-    .chat-plan-rail[hidden] { display: none; }
     .chat-stage .scroll-bottom-btn { right: 20px; bottom: 14px; }
     .chat-plan-panel {
-      width: 100%; max-width: 352px; align-self: flex-end;
+      width: 100%; max-width: 100%; align-self: stretch;
+      margin: 1px 0 0; padding: 0; box-sizing: border-box;
       font-family: var(--sans); -webkit-font-smoothing: antialiased;
-      text-align: left;
+      text-align: left; color: var(--pi-label);
+      background: transparent; border: 0; border-radius: 0; box-shadow: none;
     }
     .chat-plan-panel[hidden] { display: none; }
     .chat-plan-card {
-      width: 100%; box-sizing: border-box; overflow: hidden;
-      border: 1px solid var(--plan-border); border-radius: 10px;
-      background: var(--plan-surface); box-shadow: var(--plan-shadow);
+      width: 100%; margin: 0; padding: 0; overflow: visible;
+      background: transparent; border: 0; border-radius: 0; box-shadow: none;
     }
     .chat-plan-head {
       display: flex; align-items: center; gap: 8px; width: 100%;
-      height: 41px; margin: 0; padding: 0 14px; box-sizing: border-box;
-      border: 0; border-bottom: 1px solid var(--plan-hairline);
-      background: var(--plan-header); color: var(--plan-text);
-      font: inherit; text-align: left; cursor: pointer;
-      transition: background-color .15s ease;
+      height: 26px; margin: 0; padding: 0;
+      border: 0; border-radius: 0; background: transparent; box-shadow: none;
+      color: var(--pi-label); font: inherit; text-align: left; cursor: pointer;
+      transition: color .15s ease;
     }
-    .chat-plan-head:hover { background: var(--plan-header-hover); }
-    .chat-plan-head:focus-visible { outline: 2px solid var(--plan-active); outline-offset: -3px; }
+    .chat-plan-head:hover { background: transparent; border-color: transparent; }
+    .chat-plan-head:focus-visible { outline: 2px solid var(--pi-active); outline-offset: 4px; border-radius: 4px; }
     .chat-plan-head-icon {
       flex: 0 0 14px; width: 14px; height: 14px; display: inline-flex;
-      align-items: center; justify-content: center; color: var(--plan-faint);
+      align-items: center; justify-content: center; color: var(--pi-icon);
     }
     .chat-plan-head-icon svg { display: block; width: 14px; height: 14px; }
     .chat-plan-title {
-      flex: 0 0 auto; font-size: 12.5px; font-weight: 600; letter-spacing: -.004em;
-      color: var(--plan-text); white-space: nowrap;
+      flex: 0 0 auto; font-size: 13.4px; line-height: 1; font-weight: 600;
+      letter-spacing: -.012em; color: var(--pi-label); white-space: nowrap;
     }
     .chat-plan-summary {
-      margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-      font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: .01em;
-      font-variant-numeric: tabular-nums; color: var(--plan-muted); white-space: nowrap;
+      margin-left: auto; display: inline-flex; align-items: center; gap: 7px;
+      font-family: var(--mono); font-size: 11.5px; font-weight: 500;
+      letter-spacing: .015em; font-variant-numeric: tabular-nums;
+      color: var(--pi-secondary); white-space: nowrap;
     }
     .chat-plan-status-dot {
       flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%;
-      background: var(--plan-faint); box-sizing: border-box;
+      background: var(--pi-tertiary); box-sizing: border-box;
     }
-    .chat-plan-panel.is-working .chat-plan-status-dot { background: var(--plan-active); }
-    .chat-plan-panel.is-complete .chat-plan-status-dot { background: var(--plan-ok); }
-    .chat-plan-panel.has-failure .chat-plan-status-dot { background: var(--plan-failed); }
+    .chat-plan-panel.is-working .chat-plan-status-dot { background: var(--pi-active); box-shadow: 0 0 0 3px var(--pi-glow); }
+    .chat-plan-panel.is-complete .chat-plan-status-dot { background: var(--pi-ok); box-shadow: 0 0 0 3px var(--pi-ok-glow); }
+    .chat-plan-panel.has-failure .chat-plan-status-dot { background: var(--pi-failed); box-shadow: 0 0 0 3px var(--pi-failed-glow); }
     .chat-plan-chevron {
       flex: 0 0 12px; width: 12px; height: 12px; margin-left: 2px;
       display: inline-flex; align-items: center; justify-content: center;
-      color: var(--plan-faint);
+      color: var(--pi-icon);
       transition: transform .18s cubic-bezier(.22, 1, .36, 1), color .15s ease;
     }
     .chat-plan-chevron svg { display: block; width: 12px; height: 12px; }
-    .chat-plan-head:hover .chat-plan-chevron { color: var(--plan-muted); }
+    .chat-plan-head:hover .chat-plan-chevron { color: var(--pi-secondary); }
     .chat-plan-panel:not(.collapsed) .chat-plan-chevron { transform: rotate(180deg); }
-    .chat-plan-body { background: var(--plan-surface); }
+    .chat-plan-body { background: transparent; border: 0; padding: 0; }
     .chat-plan-panel.collapsed .chat-plan-body { display: none; }
     .chat-plan-steps {
-      list-style: none; margin: 0; padding: 8px 14px 10px;
+      list-style: none; margin: 3px 0 0; padding: 0;
       display: flex; flex-direction: column;
       max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain;
     }
     .chat-plan-step {
       display: flex; align-items: flex-start; gap: 10px; min-width: 0;
-      padding: 8px 0; font-size: 12.5px; line-height: 1.55; letter-spacing: -.003em;
-      color: var(--plan-text-soft);
+      padding: 5px 0; margin: 0;
+      font-size: 13.5px; line-height: 1.62; letter-spacing: -.003em;
+      color: var(--pi-secondary);
     }
     .chat-plan-step-mark {
-      flex: 0 0 14px; width: 14px; height: 14px; margin-top: 2px;
-      display: inline-flex; align-items: center; justify-content: center;
-      box-sizing: border-box; color: var(--plan-faint);
+      flex: 0 0 15px; width: 15px; height: 21.87px; margin: 0;
+      display: inline-flex; align-items: center; justify-content: flex-start;
+      box-sizing: border-box; color: var(--pi-quaternary);
       font-size: 10px; font-weight: 600; line-height: 1;
     }
     .chat-plan-step-mark svg { display: block; width: 14px; height: 14px; overflow: visible; }
     .chat-plan-step-title { min-width: 0; overflow-wrap: anywhere; }
     .chat-plan-step-title code {
-      font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: -.01em;
-      color: var(--plan-text); background: var(--plan-code-bg);
-      border: 1px solid var(--plan-code-border); border-radius: 4px;
-      padding: 1px 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone;
-      overflow-wrap: anywhere;
+      font-family: var(--mono); font-size: 11.8px; line-height: 1.45;
+      letter-spacing: -.02em; font-weight: inherit; color: inherit;
+      background: var(--pi-code); border: 0; border-radius: 4px;
+      padding: 1px 5px; margin: 0 1px; white-space: nowrap;
+      box-decoration-break: clone; -webkit-box-decoration-break: clone;
     }
-    .chat-plan-step.is-pending .chat-plan-step-title { color: var(--plan-muted); }
-    .chat-plan-step.is-in_progress .chat-plan-step-mark {
-      color: transparent; border: 1.4px solid var(--plan-ring);
-      border-top-color: var(--plan-active); border-radius: 50%;
-      animation: chat-plan-spin .9s linear infinite;
-    }
-    .chat-plan-step.is-in_progress .chat-plan-step-title { color: var(--plan-text); font-weight: 600; }
-    .chat-plan-step.is-done .chat-plan-step-mark { color: var(--plan-ok); }
-    .chat-plan-step.is-done .chat-plan-step-title { color: var(--plan-text-soft); }
-    .chat-plan-step.is-skipped .chat-plan-step-mark { color: var(--plan-faint); opacity: .8; }
+    .chat-plan-step.is-pending .chat-plan-step-mark { color: var(--pi-quaternary); }
+    .chat-plan-step.is-pending .chat-plan-step-title { color: var(--pi-tertiary); font-weight: 450; }
+    .chat-plan-step.is-in_progress .chat-plan-step-title { color: var(--pi-label); font-weight: 600; }
+    .chat-plan-step.is-done .chat-plan-step-mark { color: var(--pi-ok); }
+    .chat-plan-step.is-done .chat-plan-step-title { color: var(--pi-secondary); font-weight: 450; }
+    .chat-plan-step.is-skipped .chat-plan-step-mark { color: var(--pi-quaternary); }
     .chat-plan-step.is-skipped .chat-plan-step-title {
-      color: var(--plan-faint); text-decoration: line-through; text-decoration-thickness: 1px;
+      color: var(--pi-tertiary); font-weight: 450;
+      text-decoration: line-through; text-decoration-thickness: 1px;
     }
-    .chat-plan-step.is-failed .chat-plan-step-mark { color: var(--plan-failed); }
-    .chat-plan-step.is-failed .chat-plan-step-title { color: var(--plan-failed); font-weight: 500; }
+    .chat-plan-step.is-failed .chat-plan-step-mark { color: var(--pi-failed); }
+    .chat-plan-step.is-failed .chat-plan-step-title { color: var(--pi-failed); font-weight: 500; }
+    .chat-plan-spinner {
+      width: 12.5px; height: 12.5px; box-sizing: border-box; border-radius: 50%;
+      border: 1.8px solid color-mix(in srgb, var(--pi-active) 22%, transparent);
+      border-top-color: var(--pi-active);
+      animation: chat-plan-spin .82s linear infinite;
+    }
+    .chat-plan-ring {
+      width: 11px; height: 11px; box-sizing: border-box; border-radius: 50%;
+      border: 1.4px solid currentColor;
+    }
     @keyframes chat-plan-spin { to { transform: rotate(360deg); } }
-    @media (max-width: 1240px) {
-      .chat-plan-rail { flex-basis: 336px; width: 336px; padding-right: 16px; }
-      .chat-plan-panel { max-width: 320px; }
-    }
-    @media (max-width: 1020px) {
-      .chat-plan-rail { flex-basis: 300px; width: 300px; padding: 16px 12px 0 0; }
-      .chat-plan-panel { max-width: 288px; }
-    }
-    @media (max-width: 840px) {
-      .chat-stage { flex-direction: column; }
-      .chat-plan-rail {
-        order: -1; flex: 0 0 auto; width: 100%; max-height: 40vh;
-        padding: 12px 16px 0; align-items: flex-end;
-      }
-      .chat-plan-panel { max-width: 100%; }
-      .chat-plan-steps { max-height: 28vh; }
-      .chat-stage .scroll-bottom-btn { right: 16px; }
-    }
     @media (prefers-reduced-motion: reduce) {
-      .chat-plan-step.is-in_progress .chat-plan-step-mark { animation: none; }
+      .chat-plan-spinner { animation: none; }
       .chat-plan-chevron { transition: none; }
     }
   </style>
@@ -1666,9 +1642,6 @@
               </div>
               <button id="scrollBottomBtn" type="button" class="scroll-bottom-btn" onclick="scrollChatToBottom(true)">↓ 回到底部</button>
             </div>
-            <aside id="chatPlanRail" class="chat-plan-rail" hidden>
-              <div id="chatPlanPanel" class="chat-plan-panel" hidden aria-live="polite"></div>
-            </aside>
           </div>
 
           <div class="chat-composer-wrap">
@@ -2383,7 +2356,7 @@ const state = {
   chatLiveRoute: '',
   chatLiveReason: '',
   chatInputExpanded: false,
-  planCollapsed: true,
+  planCollapsed: false,
 };
 
 function esc(s) {
@@ -3253,7 +3226,7 @@ async function deleteConversation(id) {
 
 async function selectConversation(id) {
   state.activeConvId = id;
-  state.planCollapsed = true;
+  state.planCollapsed = false;
   renderConvList();
   const data = await api(`/api/conversations/${id}`);
   const c = data.conversation;
@@ -3337,6 +3310,28 @@ function getLatestPlan() {
   return null;
 }
 
+// The inline plan stays where the first progress snapshot appeared in its turn.
+// Later snapshots replace it in place; history replay uses the same anchor.
+function getPlanAnchorIndex(plan) {
+  if (!plan || !plan.message) return -1;
+  const latestIdx = state.messages.lastIndexOf(plan.message);
+  if (latestIdx < 0) return -1;
+  let turnStart = -1;
+  for (let i = latestIdx - 1; i >= 0; i--) {
+    if (state.messages[i] && state.messages[i].role === 'user') {
+      turnStart = i;
+      break;
+    }
+  }
+  for (let i = turnStart + 1; i <= latestIdx; i++) {
+    const m = state.messages[i];
+    if (m && m.role === 'tool' && m.tool_name === 'update_plan' && m.status === 'done') {
+      if (parsePlanToolResult(m.tool_result)) return i;
+    }
+  }
+  return latestIdx;
+}
+
 function countPlanSteps(steps) {
   const counts = { total: steps.length, pending: 0, in_progress: 0, done: 0, skipped: 0, failed: 0 };
   for (const step of steps) {
@@ -3365,6 +3360,12 @@ function formatPlanStepTitle(title) {
 }
 
 function planStatusIcon(status) {
+  if (status === 'in_progress') {
+    return '<span class="chat-plan-spinner" aria-hidden="true"></span>';
+  }
+  if (status === 'pending') {
+    return '<span class="chat-plan-ring" aria-hidden="true"></span>';
+  }
   if (status === 'done') {
     return '<svg viewBox="0 0 14 14" fill="none" aria-hidden="true">'
       + '<path d="M2.9 7.3 5.7 10.1 11.2 4.25" stroke="currentColor" stroke-width="1.35" '
@@ -3380,10 +3381,6 @@ function planStatusIcon(status) {
     return '<svg viewBox="0 0 14 14" fill="none" aria-hidden="true">'
       + '<circle cx="7" cy="7" r="4.9" stroke="currentColor" stroke-width="1.25"></circle>'
       + '<path d="M4.4 9.6 9.6 4.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"></path></svg>';
-  }
-  if (status === 'pending') {
-    return '<svg viewBox="0 0 14 14" fill="none" aria-hidden="true">'
-      + '<circle cx="7" cy="7" r="4.9" stroke="currentColor" stroke-width="1.25"></circle></svg>';
   }
   return '';
 }
@@ -3429,9 +3426,7 @@ function buildPlanPanelHtml(plan) {
 }
 
 function renderPlanPanel(planOverride) {
-  const el = document.getElementById('chatPlanPanel');
-  const rail = document.getElementById('chatPlanRail');
-  if (!el) return;
+  let el = document.getElementById('chatPlanPanel');
   let plan = null;
   if (planOverride && Array.isArray(planOverride.steps)) {
     const steps = normalizePlanSteps(planOverride.steps);
@@ -3439,14 +3434,24 @@ function renderPlanPanel(planOverride) {
   }
   if (!plan) plan = getLatestPlan();
   if (!plan) {
-    el.hidden = true;
-    el.innerHTML = '';
-    el.classList.remove('collapsed', 'is-complete', 'has-failure', 'is-working');
-    if (rail) rail.hidden = true;
+    if (el) {
+      el.hidden = true;
+      el.innerHTML = '';
+      el.classList.remove('collapsed', 'is-complete', 'has-failure', 'is-working');
+    }
     return;
   }
+  if (!el) {
+    const inner = document.getElementById('chatMessagesInner');
+    if (!inner) return;
+    el = document.createElement('section');
+    el.id = 'chatPlanPanel';
+    el.className = 'chat-plan-panel';
+    el.setAttribute('aria-live', 'polite');
+    const statusBar = inner.querySelector('.live-status-bar');
+    inner.insertBefore(el, statusBar || null);
+  }
   const counts = countPlanSteps(plan.steps);
-  if (rail) rail.hidden = false;
   el.hidden = false;
   el.classList.toggle('collapsed', !!state.planCollapsed);
   el.classList.toggle('is-complete', counts.remaining === 0 && counts.failed === 0);
@@ -3463,19 +3468,25 @@ function togglePlanCollapsed(ev) {
 
 function renderMessages() {
   const inner = document.getElementById('chatMessagesInner');
-  renderPlanPanel();
   if (!state.messages.length) {
     inner.innerHTML = `<div class="empty">${esc(I18N[state.lang].chat_empty)}</div>`;
     return;
   }
+  const latestPlan = getLatestPlan();
+  const planAnchor = getPlanAnchorIndex(latestPlan);
   const chunks = [];
   let i = 0;
   let groupSeq = 0;
   while (i < state.messages.length) {
+    if (i === planAnchor) {
+      chunks.push('<section id="chatPlanPanel" class="chat-plan-panel" aria-live="polite" hidden></section>');
+      i++;
+      continue;
+    }
     const m = state.messages[i];
     if (m.role === 'tool') {
       const batch = [];
-      while (i < state.messages.length && state.messages[i].role === 'tool') {
+      while (i < state.messages.length && state.messages[i].role === 'tool' && i !== planAnchor) {
         if (state.messages[i].tool_name !== 'update_plan') {
           batch.push({ msg: state.messages[i], idx: i });
         }
@@ -3497,6 +3508,7 @@ function renderMessages() {
     i++;
   }
   inner.innerHTML = chunks.join('');
+  renderPlanPanel();
   scrollChatToBottom(true);
 }
 
@@ -3628,6 +3640,7 @@ async function sendChatMessage(opts = {}) {
   let liveToolGroup = null;
   let liveToolGroupId = '';
   let liveToolGroupItems = [];
+  let livePlanEl = null;
   const toolDomByCallId = new Map();
 
   const updateLiveToolGroupBar = () => {
@@ -3767,8 +3780,9 @@ async function sendChatMessage(opts = {}) {
         const msg = ev.message;
         if (msg) state.messages.push(msg);
         if (msg && msg.tool_name === 'update_plan') {
-          // Progress snapshots feed the dedicated plan panel, never a tool card.
+          // Progress snapshots feed the inline plan, never a generic tool card.
           renderPlanPanel();
+          if (livePlanEl) statusBar.style.display = 'none';
           refreshPendingApprovals().catch(() => {});
           scrollChatToBottom(false);
           return;
@@ -3794,7 +3808,13 @@ async function sendChatMessage(opts = {}) {
         refreshPendingApprovals().catch(() => {});
         scrollChatToBottom(false);
       } else if (ev.type === 'plan_update') {
+        if (!livePlanEl) {
+          const existing = document.getElementById('chatPlanPanel');
+          if (existing) inner.insertBefore(existing, statusBar);
+        }
         renderPlanPanel(ev);
+        livePlanEl = document.getElementById('chatPlanPanel');
+        if (livePlanEl) statusBar.style.display = 'none';
         scrollChatToBottom(false);
       } else if (ev.type === 'task_bound') {
         if (ev.task) {

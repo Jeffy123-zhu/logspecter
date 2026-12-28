@@ -101,7 +101,7 @@ def test_update_plan_tool_returns_structured_error_without_raising() -> None:
     assert good["counts"]["total"] == 3
 
 
-def test_index_has_dedicated_plan_panel_and_status_styles() -> None:
+def test_index_has_inline_plan_panel_and_status_styles() -> None:
     path = (
         Path(__file__).resolve().parents[1]
         / "src"
@@ -113,15 +113,15 @@ def test_index_has_dedicated_plan_panel_and_status_styles() -> None:
     html = path.read_text(encoding="utf-8")
     for marker in (
         'id="chatPlanPanel"',
-        'id="chatPlanRail"',
         'class="chat-stage"',
         "function renderPlanPanel",
         "function getLatestPlan",
+        "function getPlanAnchorIndex",
         "function planStatusIcon",
         "function formatPlanStepTitle",
         "ev.type === 'plan_update'",
         "togglePlanCollapsed",
-        "planCollapsed: true",
+        "planCollapsed: false",
         "chat-plan-body",
         ".chat-plan-step.is-pending",
         ".chat-plan-step.is-in_progress",
@@ -130,11 +130,18 @@ def test_index_has_dedicated_plan_panel_and_status_styles() -> None:
         ".chat-plan-step.is-failed",
         "function buildPlanPanelHtml",
         "ev.tool_name === 'update_plan'",
+        "if (i === planAnchor)",
+        "livePlanEl",
+        "inner.insertBefore(existing, statusBar)",
+        "statusBar.style.display = 'none'",
     ):
         assert marker in html, marker
+    # The separate right-hand rail is gone: the plan is anchored in the message stream.
+    assert 'id="chatPlanRail"' not in html
+    assert "chat-plan-rail" not in html
 
 
-def test_plan_card_is_solid_light_dark_rail_not_an_overlay() -> None:
+def test_plan_is_inline_borderless_and_uses_original_theme_tokens() -> None:
     path = (
         Path(__file__).resolve().parents[1]
         / "src"
@@ -144,25 +151,31 @@ def test_plan_card_is_solid_light_dark_rail_not_an_overlay() -> None:
         / "index.html"
     )
     html = path.read_text(encoding="utf-8")
-    start = html.index("    /* ── Execution plan: one solid card")
+    start = html.index("    /* ── Execution plan: inline, borderless")
     end = html.index("  </style>", start)
     plan_css = html[start:end]
-    # Restrained native surfaces with explicit light and dark tokens.
-    assert "--plan-surface: #ffffff;" in plan_css
-    assert "--plan-surface: #171b25;" in plan_css
-    assert "--plan-ok: #16a34a;" in plan_css
-    assert "--plan-ok: #34d399;" in plan_css
-    assert "background: var(--plan-surface)" in plan_css
-    assert "border-radius: 10px" in plan_css
-    assert "box-shadow: var(--plan-shadow)" in plan_css
-    # The card takes layout space in a right-hand rail; no floating glass popover.
-    assert ".chat-plan-rail[hidden] { display: none; }" in plan_css
-    assert "flex: 0 0 376px" in plan_css
+    # Typography-only plan with explicit light/dark tokens; no card surface.
+    for token in (
+        "--pi-label: #1d1d1f;",
+        "--pi-label: #f5f5f7;",
+        "--pi-ok: #1f8a4c;",
+        "--pi-ok: #34d399;",
+        "--pi-active: #0071e3;",
+        "--pi-active: #60a5fa;",
+    ):
+        assert token in plan_css, token
+    assert "background: transparent; border: 0; border-radius: 0; box-shadow: none;" in plan_css
+    assert "width: 100%; max-width: 100%; align-self: stretch;" in plan_css
+    assert ".chat-plan-spinner" in plan_css
+    assert ".chat-plan-ring" in plan_css
+    assert "@media (prefers-reduced-motion: reduce)" in plan_css
+    # Same background and theme as the rest of the app: nothing becomes an overlay.
     assert "backdrop-filter" not in plan_css
-    assert "border-radius: 999px" not in plan_css
     assert "position: absolute" not in plan_css
-    # Default state stays quiet; the user can explicitly expand the snapshot.
-    assert "planCollapsed: true" in html
+    assert "flex: 0 0 376px" not in plan_css
+    assert "\n    body {" not in plan_css
+    # Expanded by default; the user can still fold it away.
+    assert "planCollapsed: true" not in html
     assert "state.planCollapsed = !state.planCollapsed" in html
 
 
