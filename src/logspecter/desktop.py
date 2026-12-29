@@ -12,6 +12,7 @@ import atexit
 import contextlib
 import ctypes
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -24,6 +25,7 @@ from pathlib import Path
 HOST = "127.0.0.1"
 PLATFORM_PORT = 8003
 GATEWAY_PORT = 8090
+BILI_PORT = 8787
 _LOCAL_HTTP_SCHEME = "http"
 PLATFORM_URL = urllib.parse.urlunsplit((_LOCAL_HTTP_SCHEME, f"{HOST}:{PLATFORM_PORT}", "/", "", ""))
 HEALTH_URL = urllib.parse.urlunsplit(
@@ -85,6 +87,28 @@ class DesktopSupervisor:
     def ensure_services(self, *, wait_seconds: float = 20.0) -> bool:
         py = _python_exe(self.repo)
         flags = _creation_flags()
+
+        # 0. Start billion-context proxy if installed globally and not running
+        if not _port_open(HOST, BILI_PORT):
+            bili_js = (
+                Path(os.environ.get("APPDATA", ""))
+                / "npm"
+                / "node_modules"
+                / "billion-context"
+                / "dist"
+                / "index.js"
+            )
+            node = shutil.which("node")
+            if bili_js.is_file() and node:
+                proc = subprocess.Popen(
+                    [node, str(bili_js), "start", "--port", str(BILI_PORT)],
+                    cwd=str(Path.home()),
+                    env=self._env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=flags,
+                )
+                self.spawned.append(proc)
 
         # 1. Start LLM Gateway (8090) if present and not running
         gateway_script = self.repo / "llm_gateway.py"
