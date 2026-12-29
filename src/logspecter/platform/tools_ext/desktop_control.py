@@ -21,9 +21,11 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from logspecter.platform.tools import BaseTool, ToolContext
+from logspecter.platform.tools_ext.image_ocr import ocr_image_file
 
 _INSTALL_HINT = (
-    "uv pip install --python .venv\\Scripts\\python.exe pyautogui pillow pygetwindow pyperclip"
+    "uv pip install --python .venv\\Scripts\\python.exe pyautogui pillow pygetwindow pyperclip "
+    "rapidocr-onnxruntime"
 )
 _FLAG_PATH = Path.home() / ".logspecter" / "desktop_control.enabled"
 _ACTIONS = frozenset(
@@ -108,7 +110,8 @@ class DesktopControlTool(BaseTool):
         "Operate the operator's LOCAL computer with real mouse and keyboard input on Windows. "
         "Opt-in only. Use action=windows to list open windows (with screen bounds), focus_window "
         "to bring one to the foreground, screenshot to save a PNG under the LogSpecter workspace "
-        "(returns its path + size; it does not give the text-only model OCR), move/click/"
+        "(returns its path, size, and OCR text recognized by RapidOCR so the model can read what "
+        "is on screen), move/click/"
         "double_click/right_click/drag/scroll for pointer input, type for Unicode-safe text "
         "input, press for one key, hotkey for combinations such as ['ctrl','s'], wait, and "
         "launch for a file path, URL, or executable on PATH. You may also pass steps=[...] "
@@ -172,6 +175,11 @@ class DesktopControlTool(BaseTool):
             "paste": {
                 "type": "boolean",
                 "description": "Force clipboard paste for type (automatic for non-ASCII/newlines).",
+            },
+            "ocr": {
+                "type": "boolean",
+                "default": True,
+                "description": "For screenshot: recognize visible text with RapidOCR (default True).",
             },
         },
         "required": [],
@@ -261,7 +269,20 @@ class DesktopControlTool(BaseTool):
             safe += ".png"
         path = out_dir / safe
         image.save(path)
-        return {"path": str(path), "width": int(image.width), "height": int(image.height)}
+        result: dict[str, Any] = {
+            "path": str(path),
+            "width": int(image.width),
+            "height": int(image.height),
+        }
+        if bool(args.get("ocr", True)):
+            ocr = ocr_image_file(path, max_lines=120, max_chars=3000)
+            if ocr.get("status") == "ok":
+                result["ocr_text"] = ocr.get("text", "")
+                result["ocr_line_count"] = ocr.get("line_count", 0)
+                result["ocr_truncated"] = bool(ocr.get("truncated", False))
+            else:
+                result["ocr_error"] = ocr.get("error", "OCR failed")
+        return result
 
     def _perform(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         action = str(args.get("action") or "").strip().lower()

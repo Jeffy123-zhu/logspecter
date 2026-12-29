@@ -4,6 +4,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from PIL import Image
+
 from logspecter.platform.tools import DEFAULT_REGISTRY
 from logspecter.platform.tools_ext import desktop_control as desktop
 
@@ -107,3 +109,28 @@ def test_desktop_control_rejects_unknown_action_and_missing_fields(
     missing = tool.run({"action": "move", "x": 1}, _ctx(tmp_path))
     assert missing["status"] == "error"
     assert "x and y" in missing["error"]
+
+
+def test_desktop_screenshot_returns_ocr_text(monkeypatch: Any, tmp_path: Path) -> None:
+    class _ShotGui(_FakeAutoGUI):
+        def screenshot(self, **kwargs: Any) -> Any:
+            return Image.new("RGB", (32, 24), "white")
+
+    monkeypatch.setenv("LOGSPECTER_DESKTOP_CONTROL", "1")
+    monkeypatch.setattr(desktop, "_import_pyautogui", lambda: _ShotGui())
+    monkeypatch.setattr(
+        desktop,
+        "ocr_image_file",
+        lambda *a, **k: {
+            "status": "ok",
+            "text": "Visible page text",
+            "line_count": 1,
+            "truncated": False,
+        },
+    )
+    tool = desktop.DesktopControlTool()
+    result = tool.run({"action": "screenshot", "filename": "shot.png"}, _ctx(tmp_path))
+    assert result["status"] == "success"
+    assert Path(result["path"]).is_file()
+    assert result["ocr_text"] == "Visible page text"
+    assert result["ocr_line_count"] == 1

@@ -104,6 +104,7 @@ def test_browser_interact_real_click_fill_xhr_capture_and_scope_guard(tmp_path: 
                     {"action": "fill", "selector": "#searchBox", "value": "urgent"},
                     {"action": "click", "text": "Load Orders"},
                     {"action": "wait", "ms": 400},
+                    {"action": "screenshot", "filename": "spa-result.png", "ocr": False},
                     {"action": "goto", "url": "https://evil-external.example.com/"},
                 ],
             },
@@ -114,9 +115,13 @@ def test_browser_interact_real_click_fill_xhr_capture_and_scope_guard(tmp_path: 
         assert res["captured_apis_count"] == 1
         assert res["captured_apis"][0]["route_template"] == "/api/v1/orders/{num_id}"
         assert res["persisted_to_inventory"] == 1
-        # Step 4 out-of-scope navigation MUST be blocked
-        assert res["step_results"][3]["ok"] is False
-        assert res["step_results"][3]["error"] == "blocked_out_of_scope_url"
+        # Screenshot step saves the rendered page (OCR is unit-tested separately).
+        screenshot = res["step_results"][3]
+        assert screenshot["ok"] is True
+        assert Path(screenshot["screenshot_path"]).is_file()
+        # Step 5 out-of-scope navigation MUST be blocked
+        assert res["step_results"][4]["ok"] is False
+        assert res["step_results"][4]["error"] == "blocked_out_of_scope_url"
 
         # Verify CAPTCHA detection stops cleanly
         cap = tool.run(

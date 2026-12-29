@@ -80,7 +80,15 @@ def test_default_rounds_stage_routing_and_full_coverage(tmp_path) -> None:
         )
         desktop_names = {t["function"]["name"] for t in desktop_tools}
         assert "desktop_control" in desktop_names
+        assert "image_ocr" in desktop_names
         assert "desktop_control" not in {t["function"]["name"] for t in general}
+        assert "image_ocr" not in {t["function"]["name"] for t in general}
+
+        vision_tools, _ = agent._select_tools_for_turn(
+            conv, "帮我截图看看浏览器里的网页长什么样，用 OCR 读出图片文字"
+        )
+        vision_names = {t["function"]["name"] for t in vision_tools}
+        assert {"image_ocr", "browser_interact"} <= vision_names
 
         # Explicitly naming a tool pulls in its group ("用 list_assets 看看").
         named, _ = agent._select_tools_for_turn(conv, "用 list_assets 看一下")

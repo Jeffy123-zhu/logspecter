@@ -19,6 +19,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import re
+import time
+from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import urlparse
 
@@ -31,7 +33,9 @@ from logspecter.platform.tools import BaseTool, ToolContext
 from logspecter.platform.tools_ext._probe_common import clamp_int, root_domain
 from logspecter.platform.tools_ext.browser_capture import ensure_playwright_temp, find_local_cdp_url
 
-_ALLOWED_ACTIONS = frozenset({"goto", "click", "fill", "press", "scroll", "wait", "extract"})
+_ALLOWED_ACTIONS = frozenset(
+    {"goto", "click", "fill", "press", "scroll", "wait", "extract", "screenshot"}
+)
 _MAX_STEPS = 12
 _CAPTCHA_RE = re.compile(
     r"(recaptcha|hcaptcha|cf-turnstile|challenges\.cloudflare\.com|verify you are human|i am not a robot|人机验证)",
@@ -90,8 +94,10 @@ class BrowserInteractTool(BaseTool):
     description = (
         "Controlled interactive Chromium automation for an authorized web app: execute a bounded "
         "sequence (max 12 steps) of human-like browser actions (`goto`, `click`, `fill`, `press`, "
-        "`scroll`, `wait`, `extract`) to explore SPA menus, submit forms, and trigger hidden "
-        "XHR/Fetch APIs. Automatically enforces same-root-domain scope, stops cleanly on CAPTCHA, "
+        "`scroll`, `wait`, `extract`, `screenshot`) to explore SPA menus, submit forms, and trigger "
+        "hidden XHR/Fetch APIs. A `screenshot` step saves the current rendered page to PNG and "
+        "returns OCR text via RapidOCR so a text-only model can see the actual webpage. "
+        "Automatically enforces same-root-domain scope, stops cleanly on CAPTCHA, "
         "optionally attaches to a running Chrome DevTools (CDP) automation profile on "
         "127.0.0.1:9222-9224 to reuse a logged-in session, optionally chains fresh isolated "
         "launches through Burp 127.0.0.1:8080, and persists discovered endpoints."
@@ -99,7 +105,7 @@ class BrowserInteractTool(BaseTool):
     description_zh = (
         "受控交互式浏览器操控：可接管开着远程调试端口的 Chrome（CDP，复用已登录自动化配置），"
         "也可在隔离 Chromium 中像真人一样执行有界操作序列（点击按钮/链接、填写表单、"
-        "按键、滚动、等待、提取可点元素清单），自动触发隐藏的 SPA 接口并同步过 Burp 8080 代理入库；"
+        "按键、滚动、等待、提取可点元素清单、截图并 OCR 识别页面可见文字），自动触发隐藏的 SPA 接口并同步过 Burp 8080 代理入库；"
         "严格锁死目标白名单域，遇到验证码自动暂停。"
     )
     binary = None
@@ -118,8 +124,8 @@ class BrowserInteractTool(BaseTool):
                 "default": [],
                 "description": (
                     "Ordered interactive steps (max 12). Each item: "
-                    "{action: 'click'|'fill'|'press'|'scroll'|'wait'|'goto'|'extract', "
-                    "selector?, text?, value?, key?, url?, pixels?, ms?}"
+                    "{action: 'click'|'fill'|'press'|'scroll'|'wait'|'goto'|'extract'|'screenshot', "
+                    "selector?, text?, value?, key?, url?, pixels?, ms?, filename?, full_page?}"
                 ),
                 "items": {"type": "object"},
             },
@@ -365,6 +371,43 @@ class BrowserInteractTool(BaseTool):
                         elif act == "wait":
                             ms = clamp_int(step.get("ms"), 1000, 100, 5000)
                             await page.wait_for_timeout(ms)
+                        elif act == "screenshot":
+                            out_dir = Path(ctx.workspace_root) / "browser_screenshots"
+                            out_dir.mkdir(parents=True, exist_ok=True)
+                            raw_name = str(step.get("filename") or "").strip()
+                            safe = "".join(
+                                ch for ch in Path(raw_name).name if ch.isalnum() or ch in "._-"
+                            )
+                            if not safe:
+                                safe = f"browser-{time.strftime('%Y%m%d-%H%M%S')}.png"
+                            if not safe.lower().endswith(".png"):
+                                safe += ".png"
+                            shot_path = out_dir / safe
+                            await page.screenshot(
+                                path=str(shot_path), full_page=bool(step.get("full_page", False))
+                            )
+                            step_results.append(
+                                {
+                                    "step": idx,
+                                    "action": act,
+                                    "ok": True,
+                                    "screenshot_path": str(shot_path),
+                                }
+                            )
+                            if bool(step.get("ocr", True)):
+                                from logspecter.platform.tools_ext.image_ocr import ocr_image_file
+
+                                ocr = ocr_image_file(
+                                    shot_path,
+                                    max_lines=120,
+                                    max_chars=clamp_int(step.get("max_chars"), 3000, 200, 8000),
+                                )
+                                step_results[-1]["ocr_text"] = ocr.get("text", "")
+                                step_results[-1]["ocr_line_count"] = ocr.get("line_count", 0)
+                                step_results[-1]["ocr_truncated"] = bool(ocr.get("truncated", False))
+                                if ocr.get("status") != "ok":
+                                    step_results[-1]["ocr_error"] = ocr.get("error", "OCR failed")
+                            continue
                         elif act == "extract":
                             pass
                         step_results.append({"step": idx, "action": act, "ok": True})

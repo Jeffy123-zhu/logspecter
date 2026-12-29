@@ -172,6 +172,7 @@ def test_tool_registry_contains_devsecops_tools_and_excludes_duplicates() -> Non
         "playbook_memory",
         "greybox_route_anchor",
         "desktop_control",
+        "image_ocr",
     }
     removed = {"bandit_scan", "gitleaks_scan", "nuclei_scan", "http_probe"}
 
@@ -880,7 +881,7 @@ def test_platform_api_chat_tools_upload_suppression_and_export(tmp_path: Path) -
         h = client.get("/api/health")
         assert h.status_code == 200
         assert h.json()["status"] == "ok"
-        assert h.json()["tools_count"] == 61
+        assert h.json()["tools_count"] == 62
         assert client.post("/api/demo").status_code in (404, 414)
 
         for route in ("/", "/tasks", "/tasks/eng-demo"):
@@ -895,12 +896,12 @@ def test_platform_api_chat_tools_upload_suppression_and_export(tmp_path: Path) -
         # 2. Tools list + plugin reload endpoint
         tools_resp = client.get("/api/tools")
         assert tools_resp.status_code == 200
-        assert len(tools_resp.json()["tools"]) == 61
+        assert len(tools_resp.json()["tools"]) == 62
 
         reload_resp = client.post("/api/tools/reload")
         assert reload_resp.status_code == 200
         assert reload_resp.json()["reloaded"] is True
-        assert len(reload_resp.json()["tools"]) == 61
+        assert len(reload_resp.json()["tools"]) == 62
 
         # 3. Conversations & Chat turn
         conv_resp = client.post("/api/conversations", json={"title": "Test Chat"})
@@ -1287,8 +1288,8 @@ def test_cli_help_includes_serve() -> None:
 
 def test_all_20_tool_schemas_and_chat_agent_playbooks(tmp_path: Path) -> None:
     tools = list_registered_tools()
-    assert len(tools) == 61
-    assert len(OPENAI_TOOLS) == 61
+    assert len(tools) == 62
+    assert len(OPENAI_TOOLS) == 62
     assert DEFAULT_REGISTRY.load_errors == {}
 
     by_name = {t["name"]: t for t in tools}
