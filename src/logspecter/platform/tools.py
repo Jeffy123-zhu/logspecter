@@ -76,6 +76,17 @@ _SHARED_RULESET: Any = None
 _REDACT_TLS = threading.local()
 _TOOL_LOGGER = logging.getLogger("logspecter.platform.tools")
 
+# Tool plugins grew up with two success spellings: older built-ins return
+# ``success`` while newer tools_ext adapters return ``ok``.  Treat them as the
+# same persisted state instead of forcing the UI to understand every plugin.
+_TOOL_SUCCESS_STATUSES = frozenset({"success", "ok", "done", "completed", "passed"})
+
+
+def tool_status_succeeded(status: Any) -> bool:
+    """Return whether a tool result status represents a completed success."""
+    return str(status or "").strip().lower() in _TOOL_SUCCESS_STATUSES
+
+
 _DB_ORCHESTRATION_TOOLS: frozenset[str] = frozenset(
     {
         "update_plan",
@@ -479,7 +490,7 @@ class BaseTool(ABC):
                 else {"status": "success", "tool": self.name, "output": raw_res}
             )
             raw_status = str(res.get("status") or "success").strip().lower()
-            status = "success" if raw_status == "running" else raw_status
+            status = "success" if raw_status == "running" or tool_status_succeeded(raw_status) else raw_status
             raw_exit = res.get("exit_code")
             if raw_exit is None:
                 exit_code = 0 if status == "success" else 1

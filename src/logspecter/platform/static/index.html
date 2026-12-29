@@ -2855,7 +2855,7 @@ async function approveWrite(approvalId, engagementId, btn) {
       `/api/engagements/${encodeURIComponent(engagementId)}/write-approvals/${encodeURIComponent(approvalId)}/execute`,
       { method: 'POST' },
     );
-    const ok = (res.result || {}).status === 'success';
+    const ok = isSuccessfulToolStatus((res.result || {}).status);
     _setApprovalCardDone(card, ok ? (state.lang === 'zh' ? '已放行并执行' : 'Approved & executed') : (state.lang === 'zh' ? '已执行（结果异常）' : 'Executed (error)'), ok);
     if (state.activeConvId && res.message && res.message.conversation_id === state.activeConvId) {
       const data = await api(`/api/conversations/${encodeURIComponent(state.activeConvId)}`);
@@ -2942,10 +2942,18 @@ function jumpToNextApproval() {
   if (state.chatActiveTaskId) openTaskDetail(state.chatActiveTaskId);
 }
 
+function isSuccessfulToolStatus(status) {
+  return ['success', 'ok', 'done', 'completed', 'passed'].includes(String(status || '').trim().toLowerCase());
+}
+
+function isSuccessfulToolMessage(m) {
+  return isSuccessfulToolStatus(m?.status) || isSuccessfulToolStatus(m?.tool_result?.status);
+}
+
 function buildToolCardHtml(m, domId) {
   const isRunning = m.status === 'running';
-  const ok = m.status === 'done';
   const resObj = m.tool_result ?? {};
+  const ok = isSuccessfulToolMessage(m);
   const waitingApproval = resObj.status === 'approval_required';
   const statusCls = isRunning ? 'tool-status-running' : (waitingApproval ? 'tool-status-approval' : (ok ? 'tool-status-done' : 'tool-status-error'));
   const statusTxt = isRunning ? 'RUNNING' : (waitingApproval ? 'APPROVAL' : (ok ? 'SUCCESS' : 'FAILED'));
@@ -3272,8 +3280,9 @@ function buildToolGroupSummaryHtml(items, groupId) {
     : `Called ${count} tool${count > 1 ? 's' : ''}:`;
   const chips = items.map(it => {
     const st = String(it.status || '').toLowerCase();
-    const cls = st === 'running' ? 'run' : (st === 'done' || st === 'success' ? 'ok' : 'err');
-    const icon = st === 'running' ? '⟳' : (st === 'done' || st === 'success' ? '✓' : '✕');
+    const succeeded = isSuccessfulToolMessage(it);
+    const cls = st === 'running' ? 'run' : (succeeded ? 'ok' : 'err');
+    const icon = st === 'running' ? '⟳' : (succeeded ? '✓' : '✕');
     return `<span class="chat-tool-chip ${cls}">${esc(it.tool_name)} ${icon}</span>`;
   }).join('');
   const btnLabel = state.lang === 'zh' ? '展开/收起全部' : 'Toggle All';
@@ -4907,7 +4916,7 @@ function renderTools() {
   const statusPillHtml = (st) => {
     const s = String(st || '').toLowerCase();
     if (s === 'running') return '<span class="tool-status-pill tool-status-running"><span class="status-spinner" style="width:10px;height:10px;border-width:1.5px"></span> RUNNING</span>';
-    if (s === 'success' || s === 'done') return '<span class="tool-status-pill tool-status-done">✓ SUCCESS</span>';
+    if (isSuccessfulToolStatus(s)) return '<span class="tool-status-pill tool-status-done">✓ SUCCESS</span>';
     return `<span class="tool-status-pill tool-status-error">✕ ${esc(s.toUpperCase() || 'ERROR')}</span>`;
   };
 

@@ -24,6 +24,7 @@ from logspecter.platform.tools import (
     record_assets_for_task,
     resolve_tool_hard_timeout,
     seed_assessment_graph,
+    tool_status_succeeded,
 )
 
 if TYPE_CHECKING:
@@ -2193,7 +2194,7 @@ class ChatAgent:
                                 list(result.get("steps") or []), now=time.time()
                             )
                             result = {**result, "step_timings": plan_timings}
-                        tool_status = "done" if result.get("status") == "success" else "error"
+                        tool_status = "done" if tool_status_succeeded(result.get("status")) else "error"
                         t_msg = self.db.add_message(
                             conversation_id,
                             role="tool",
@@ -2755,7 +2756,7 @@ class ChatAgent:
                         list(result.get("steps") or []), now=time.time()
                     )
                     result = {**result, "step_timings": plan_timings}
-                tool_status = "done" if result.get("status") == "success" else "error"
+                tool_status = "done" if tool_status_succeeded(result.get("status")) else "error"
                 t_msg = self.db.add_message(
                     conversation_id,
                     role="tool",
@@ -2833,7 +2834,7 @@ class ChatAgent:
                 conversation_id=conversation_id,
                 engagement_id=str(active_tid),
             )
-            status = "done" if (force_done or result.get("status") == "success") else "error"
+            status = "done" if (force_done or tool_status_succeeded(result.get("status"))) else "error"
             t_msg = self.db.add_message(
                 conversation_id,
                 role="tool",

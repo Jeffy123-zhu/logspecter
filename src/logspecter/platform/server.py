@@ -41,7 +41,12 @@ from logspecter.platform.programs import (
     SwitchablePlatformDB,
     program_from_target,
 )
-from logspecter.platform.tools import DEFAULT_REGISTRY, ToolRunner, reload_tools
+from logspecter.platform.tools import (
+    DEFAULT_REGISTRY,
+    ToolRunner,
+    reload_tools,
+    tool_status_succeeded,
+)
 from logspecter.platform.vault import APPROVALS, PENDING_WRITES
 
 _STATIC_DIR = Path(__file__).parent / "static"
@@ -1810,7 +1815,7 @@ def create_app(
                 tool_name="http_replay",
                 tool_args=safe_args,
                 tool_result=result,
-                status="done" if result.get("status") == "success" else "error",
+                status="done" if tool_status_succeeded(result.get("status")) else "error",
                 duration_ms=int(result.get("duration_ms") or 0),
             )
         return JSONResponse(
