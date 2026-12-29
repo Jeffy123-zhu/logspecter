@@ -42,7 +42,15 @@ from logspecter.platform.tools_ext.browser_capture import (
 from logspecter.platform.tools_ext.burp_browser import burp_persistent_context_kwargs
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
-_ACTIONS = ("status", "launch_burp", "capture_browser", "import_burp", "set_session", "audit")
+_ACTIONS = (
+    "status",
+    "launch_burp",
+    "capture_browser",
+    "capture_pair",
+    "import_burp",
+    "set_session",
+    "audit",
+)
 _ROLES = ("account_a", "account_b")
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _MAX_AUDIT_ENDPOINTS = 40
@@ -56,7 +64,10 @@ class DualAccountBolaTool(BaseTool):
         "Top-tier dual-account BOLA / IDOR authorization auditor with Burp Suite proxy bridge, "
         "BurpSuite embedded-browser capture with existing logins, Burp XML/HAR import, isolated credential vault, "
         "exclusive owner-canary leak verification, and volatile-stripped JSON semantic diffing. "
-        "Actions: status, launch_burp, capture_browser, import_burp, set_session, audit. "
+        "Actions: status, launch_burp, capture_browser, capture_pair, import_burp, set_session, audit. "
+        "capture_pair opens two visible isolated browsers at once: a normal persistent profile for account_a "
+        "and a fresh ephemeral private context for account_b, then captures both, stores both vault slots, "
+        "verifies the sessions are distinct, and runs the read-only audit automatically. "
         "Strictly read-only by default (GET/HEAD/OPTIONS); never leaks credentials to LLM."
     )
     description_zh = (
@@ -77,7 +88,11 @@ class DualAccountBolaTool(BaseTool):
                 "type": "string",
                 "enum": list(_ACTIONS),
                 "default": "status",
-                "description": "Operation: status | launch_burp | capture_browser | import_burp | set_session | audit",
+                "description": (
+                    "Operation: status | launch_burp | capture_browser | capture_pair | import_burp | "
+                    "set_session | audit. Prefer capture_pair when two distinct accounts must sign in once: "
+                    "it opens a normal Burp Chromium and a separate fresh private Chromium side by side."
+                ),
             },
             "role": {
                 "type": "string",
@@ -151,7 +166,7 @@ class DualAccountBolaTool(BaseTool):
             "capture_seconds": {
                 "type": "integer",
                 "default": 90,
-                "description": "Interactive login & browsing window duration for capture_browser (15-300s)",
+                "description": "Interactive login & browsing window duration for capture_browser / capture_pair (15-300s)",
             },
             "bidirectional": {
                 "type": "boolean",
@@ -488,6 +503,209 @@ class DualAccountBolaTool(BaseTool):
             "vault": summary,
         }
 
+    async def _action_capture_pair(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        """Open both identities at once: normal persistent A + fresh private B.
+
+        The normal window reuses the saved Burp-compatible clone (account A).
+        The second window is an isolated, non-persistent Playwright browser
+        context (the automation equivalent of a private window).  Both are
+        harvested in the same run, saved to separate vault slots, checked for
+        accidental session equality, and (by default) immediately audited.
+        """
+        start_url = str(args.get("start_url") or "https://linear.app/").strip()
+        if not start_url.startswith(("http://", "https://")):
+            return {"status": "error", "error": "start_url must be a valid http(s) URL"}
+        capture_secs = clamp_int(args.get("capture_seconds"), 180, 20, 300)
+        proxy_url = str(args.get("proxy_url") or "http://127.0.0.1:8080")
+        parsed_proxy = urlparse(proxy_url)
+        burp_live = is_burp_proxy_listening(
+            parsed_proxy.hostname or "127.0.0.1", parsed_proxy.port or 8080
+        )
+        try:
+            from playwright.async_api import async_playwright
+        except ImportError:
+            return {"status": "error", "error": "playwright is not installed in current environment"}
+        ensure_playwright_temp()
+        target_root = root_domain((urlparse(start_url).hostname or "").lower())
+        states: dict[str, dict[str, Any]] = {
+            role: {"captured": [], "auth": {}} for role in _ROLES
+        }
+        summaries: dict[str, dict[str, Any]] = {}
+
+        async def record_response(role: str, resp: Any) -> None:
+            state = states[role]
+            try:
+                req = resp.request
+                url = str(req.url or "")
+                if not url.startswith(("http://", "https://")):
+                    return
+                host = (urlparse(url).hostname or "").lower()
+                if target_root and not (host == target_root or host.endswith("." + target_root)):
+                    return
+                if req.resource_type not in {"xhr", "fetch", "document"}:
+                    return
+                req_hdrs = await req.all_headers()
+                for key, value in req_hdrs.items():
+                    if (
+                        key.lower()
+                        in {
+                            "authorization",
+                            "cookie",
+                            "x-csrf-token",
+                            "x-xsrf-token",
+                            "x-auth-token",
+                            "x-tenant-id",
+                        }
+                        and value
+                    ):
+                        state["auth"][key] = value
+                body_sample = ""
+                ctype = str(resp.headers.get("content-type") or "").lower()
+                if any(token in ctype for token in ("json", "text", "xml")):
+                    with contextlib.suppress(Exception):
+                        body_sample = (await resp.text())[:4096]
+                template, obj_ids = normalize_route_template(url)
+                state["captured"].append(
+                    {
+                        "method": str(req.method or "GET").upper(),
+                        "url": url,
+                        "route_template": template,
+                        "object_ids": obj_ids,
+                        "headers": {
+                            k: v
+                            for k, v in req_hdrs.items()
+                            if k.lower() in {"accept", "content-type", "x-requested-with"}
+                        },
+                        "body": (req.post_data or "")[:8192],
+                        "baseline_status": int(resp.status),
+                        "response_sample": body_sample,
+                    }
+                )
+            except Exception:
+                pass
+
+        async with async_playwright() as p:
+            burp_kwargs = burp_persistent_context_kwargs(
+                headless=False,
+                proxy_url=proxy_url if burp_live else "",
+                viewport={"width": 1050, "height": 800},
+            )
+            if burp_kwargs is None:
+                return {"status": "error", "error": "Burp embedded Chromium or profile not found"}
+            interactive_profile = ctx.workspace_root / ".burp_interactive_profile"
+            if not interactive_profile.exists():
+                source_profile = Path(str(burp_kwargs["user_data_dir"]))
+                staging_profile = ctx.workspace_root / ".burp_interactive_profile.tmp"
+                try:
+                    if staging_profile.exists():
+                        shutil.rmtree(staging_profile)
+                    shutil.copytree(source_profile, staging_profile)
+                    staging_profile.replace(interactive_profile)
+                except Exception as exc:
+                    with contextlib.suppress(Exception):
+                        shutil.rmtree(staging_profile)
+                    return {
+                        "status": "error",
+                        "error": f"Failed to clone Burp profile: {type(exc).__name__}: {exc}"[:360],
+                    }
+            burp_kwargs["user_data_dir"] = str(interactive_profile)
+            burp_kwargs["args"] = ["--window-position=70,80", "--window-size=1060,860"]
+            normal_ctx: Any = None
+            private_browser: Any = None
+            private_ctx: Any = None
+            normal_page: Any = None
+            private_page: Any = None
+            try:
+                normal_ctx = await p.chromium.launch_persistent_context(**burp_kwargs)
+                normal_page = normal_ctx.pages[0] if normal_ctx.pages else await normal_ctx.new_page()
+                private_args: dict[str, Any] = {
+                    "executable_path": burp_kwargs["executable_path"],
+                    "headless": False,
+                    "args": ["--window-position=950,120", "--window-size=980,800"],
+                }
+                if burp_live:
+                    private_args["proxy"] = {"server": proxy_url}
+                private_browser = await p.chromium.launch(**private_args)
+                private_ctx = await private_browser.new_context(
+                    ignore_https_errors=True,
+                    viewport={"width": 960, "height": 740},
+                )
+                private_page = await private_ctx.new_page()
+                normal_page.on("response", lambda r: asyncio.create_task(record_response("account_a", r)))
+                private_page.on("response", lambda r: asyncio.create_task(record_response("account_b", r)))
+                await asyncio.gather(
+                    normal_page.goto(start_url, wait_until="domcontentloaded", timeout=20_000),
+                    private_page.goto(start_url, wait_until="domcontentloaded", timeout=20_000),
+                    return_exceptions=True,
+                )
+                deadline = time.monotonic() + capture_secs
+                while time.monotonic() < deadline:
+                    if normal_page.is_closed() and private_page.is_closed():
+                        break
+                    await asyncio.sleep(0.5)
+            finally:
+                # Harvest before closing so an ephemeral login survives in vault and
+                # cancellation/errors do not discard a session already captured.
+                for role, context_obj, label in (
+                    ("account_a", normal_ctx, "account_a (normal Burp window)"),
+                    ("account_b", private_ctx, "account_b (private window)"),
+                ):
+                    if context_obj is None:
+                        continue
+                    state = states[role]
+                    with contextlib.suppress(Exception):
+                        cookies = await context_obj.cookies()
+                        cookie_pairs = [
+                            f"{c['name']}={c['value']}"
+                            for c in cookies
+                            if not target_root or target_root in str(c.get("domain") or "").lower()
+                        ]
+                        if cookie_pairs:
+                            state["auth"]["Cookie"] = "; ".join(cookie_pairs)
+                    summaries[role] = self._vault(ctx).upsert_role(
+                        role,
+                        label=label,
+                        headers=state["auth"],
+                        requests=state["captured"],
+                    )
+                if private_browser is not None:
+                    with contextlib.suppress(Exception):
+                        await private_browser.close()
+                if normal_ctx is not None:
+                    with contextlib.suppress(Exception):
+                        await normal_ctx.close()
+
+        same_session = self._same_session(summaries.get("account_a") or {}, summaries.get("account_b") or {})
+        result: dict[str, Any] = {
+            "status": "duplicate_sessions" if same_session else "ok",
+            "browser_backends": {
+                "account_a": "burp_embedded_normal_persistent",
+                "account_b": "burp_embedded_ephemeral_private",
+            },
+            "routed_through_burp_proxy": burp_live,
+            "captured_count": {role: len(states[role]["captured"]) for role in _ROLES},
+            "vault": summaries,
+            "same_session_detected": same_session,
+        }
+        if same_session:
+            result["error"] = "Both windows hold the same login identity. Audit blocked; sign B out and log in the other account."
+            return result
+        if bool(args.get("auto_audit", True)):
+            result["audit"] = await self._action_audit(args, ctx)
+        return result
+
+    @staticmethod
+    def _same_session(slot_a: dict[str, Any], slot_b: dict[str, Any]) -> bool:
+        def normalized(slot: dict[str, Any]) -> dict[str, str]:
+            return {
+                str(k).lower(): str(v)
+                for k, v in (slot.get("headers") or {}).items()
+                if str(k).lower() in {"cookie", "authorization"}
+            }
+
+        sig_a, sig_b = normalized(slot_a), normalized(slot_b)
+        return bool(sig_a) and sig_a == sig_b
+
     async def _action_import_burp(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         role = str(args.get("role") or "account_a")
         fp_raw = str(args.get("file_path") or "").strip()
@@ -533,16 +751,24 @@ class DualAccountBolaTool(BaseTool):
             )
 
         # 1. Gold-standard: exclusive owner private canary leaked to Anonymous
+        if 200 <= status_anon < 300 and diff_anon and diff_anon.get("leaked_canaries"):
+            return (
+                "UNAUTH_PRIVATE_EXPOSURE",
+                f"Anonymous HTTP {status_anon} leaked owner canaries ({len(diff_anon['leaked_canaries'])}).",
+            )
+        # 1b. Anti-false-positive: if an unauthenticated request reproduces the
+        # owner's response without leaking any exclusive owner canary, matching
+        # content across accounts is public/shared data, not cross-tenant access.
+        # This matters for public HTML/JSON routes whose object-looking path
+        # segment is not an authorization boundary (for example /releases/2026).
         if 200 <= status_anon < 300 and diff_anon:
-            if diff_anon.get("leaked_canaries"):
+            anon_sim = float(diff_anon.get("value_similarity") or 0.0)
+            if anon_sim >= 0.90 and not diff_anon.get("leaked_canaries"):
                 return (
-                    "UNAUTH_PRIVATE_EXPOSURE",
-                    f"Anonymous HTTP {status_anon} leaked owner canaries ({len(diff_anon['leaked_canaries'])}).",
-                )
-            if diff_anon.get("exact_data_match") and has_object_ids:
-                return (
-                    "UNAUTH_PRIVATE_EXPOSURE",
-                    f"Anonymous HTTP {status_anon} returned identical data for object-ID endpoint.",
+                    "PUBLIC_OR_SHARED_RESOURCE",
+                    f"Anonymous HTTP {status_anon} reproduced the owner response without leaking "
+                    f"exclusive owner canaries (value_sim={anon_sim}); object-looking segment is not "
+                    "an account-bound authorization boundary.",
                 )
 
         # 2. Gold-standard: exclusive owner private canary leaked to Cross-Tenant Peer (Account B)
@@ -731,6 +957,12 @@ class DualAccountBolaTool(BaseTool):
                 "error": "Both account_a and account_b sessions must be loaded in the vault before running audit.",
                 "vault": vault.redacted_summary(data),
             }
+        if self._same_session(slot_a, slot_b):
+            return {
+                "status": "duplicate_sessions",
+                "error": "account_a and account_b contain the same captured identity; audit refused.",
+                "vault": vault.redacted_summary(data),
+            }
 
         max_ep = clamp_int(args.get("max_endpoints"), 25, 1, _MAX_AUDIT_ENDPOINTS)
         timeout = clamp_float(args.get("timeout"), 8.0, 2.0, 15.0)
@@ -835,6 +1067,8 @@ class DualAccountBolaTool(BaseTool):
             return await self._action_launch_burp(args)
         if action == "capture_browser":
             return await self._action_capture_browser(args, ctx)
+        if action == "capture_pair":
+            return await self._action_capture_pair(args, ctx)
         if action == "import_burp":
             return await self._action_import_burp(args, ctx)
         if action == "set_session":

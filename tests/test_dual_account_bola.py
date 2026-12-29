@@ -64,6 +64,22 @@ def test_route_template_and_volatile_semantic_diff() -> None:
     assert set(diff["leaked_canaries"]) == {"alice@corp.test", "9001"}
 
 
+def test_public_page_with_numeric_path_not_misclassified_as_bola() -> None:
+    owner = "<html><body>Linear releases 2026: public changelog and product updates</body></html>"
+    anon = "<html><body>Linear releases 2026: public changelog and product updates</body></html>"
+    diff = semantic_response_diff(owner, anon, owner_only_canaries=["alice@example.com", "tenant-secret"])
+    verdict, reason = DualAccountBolaTool._classify_triplet(
+        status_owner=200,
+        status_peer=200,
+        status_anon=200,
+        diff_peer=diff,
+        diff_anon=diff,
+        has_object_ids=True,
+    )
+    assert verdict == "PUBLIC_OR_SHARED_RESOURCE"
+    assert "Anonymous HTTP 200 reproduced" in reason
+
+
 def test_burp_xml_and_har_import_plus_bidirectional_bola_audit(tmp_path: Path) -> None:
     jwt_a = _make_fake_jwt(
         {"sub": "usr_alice_01", "email": "alice@corp.test", "tenant_id": "t_alpha"}
