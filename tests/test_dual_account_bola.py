@@ -80,6 +80,66 @@ def test_public_page_with_numeric_path_not_misclassified_as_bola() -> None:
     assert "Anonymous HTTP 200 reproduced" in reason
 
 
+def test_new_capture_replaces_case_variant_cookie_and_stale_requests(tmp_path: Path) -> None:
+    """B must not inherit A's cookie/requests just because HTTP header names differ in case."""
+    vault = DualAccountVault(tmp_path, "cross-account")
+    old_a = _make_fake_jwt({"email": "alice@example.com", "sub": "user-a"})
+    new_b = _make_fake_jwt({"email": "bob@example.com", "sub": "user-b"})
+    vault.upsert_role(
+        "account_b",
+        headers={"cookie": f"session:alice; token={old_a}"},
+        requests=[{"method": "GET", "url": "https://api.example.com/a-private", "response_sample": "alice@example.com"}],
+        explicit_canaries=["alice-only"],
+    )
+    vault.upsert_role(
+        "account_b",
+        headers={"Cookie": f"session:bob; token={new_b}"},
+        requests=[{"method": "GET", "url": "https://api.example.com/b-private", "response_sample": "bob@example.com"}],
+        replace_requests=True,
+    )
+    slot = vault.load()["account_b"]
+    assert list(slot["headers"]) == ["Cookie"]
+    assert "session:bob" in slot["headers"]["Cookie"]
+    assert "alice" not in slot["headers"]["Cookie"]
+    assert [r["url"] for r in slot["requests"]] == ["https://api.example.com/b-private"]
+    assert "bob@example.com" in slot["canaries"]
+    assert "user-b" in slot["canaries"]
+    assert "alice@example.com" not in slot["canaries"]
+    assert "alice-only" not in slot["canaries"]
+
+
+def test_reset_session_clears_old_requests_and_explicit_canaries(tmp_path: Path) -> None:
+    vault = DualAccountVault(tmp_path, "reset")
+    vault.upsert_role(
+        "account_a",
+        headers={"Authorization": "Bearer old"},
+        requests=[{"method": "GET", "url": "https://api.example.com/old"}],
+        explicit_canaries=["old-marker"],
+    )
+    vault.upsert_role(
+        "account_a",
+        headers={"authorization": "Bearer new"},
+        requests=[],
+        replace_requests=True,
+        explicit_canaries=["new-marker"],
+    )
+    slot = vault.load()["account_a"]
+    assert list(slot["headers"]) == ["authorization"]
+    assert slot["headers"]["authorization"] == "Bearer new"
+    assert slot["requests"] == []
+    assert "new-marker" in slot["canaries"]
+    assert "old-marker" not in slot["canaries"]
+
+
+def test_same_email_with_different_session_tokens_is_still_same_account() -> None:
+    slot_a = {"headers": {"Cookie": "session:personal-token"}, "canaries": ["alice@example.com"]}
+    slot_b = {"headers": {"Cookie": "session:fresh-token"}, "canaries": ["ALICE@example.com"]}
+    assert DualAccountBolaTool._same_session(slot_a, slot_b) is True
+
+    slot_b = {"headers": {"Cookie": "session:fresh-token"}, "canaries": ["bob@example.com"]}
+    assert DualAccountBolaTool._same_session(slot_a, slot_b) is False
+
+
 def test_burp_xml_and_har_import_plus_bidirectional_bola_audit(tmp_path: Path) -> None:
     jwt_a = _make_fake_jwt(
         {"sub": "usr_alice_01", "email": "alice@corp.test", "tenant_id": "t_alpha"}

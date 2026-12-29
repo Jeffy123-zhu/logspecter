@@ -562,10 +562,17 @@ class DualAccountVault:
         if label:
             slot["label"] = label
         if headers:
-            merged = dict(slot.get("headers") or {})
+            # A new login replaces the previous credential set. Header names are
+            # case-insensitive (Cookie/cookie are the same header), so never keep
+            # both spellings or stale auth tokens from an earlier identity.
+            merged: dict[str, str] = {}
             for k, v in headers.items():
-                if str(k).strip() and str(v).strip():
-                    merged[str(k).strip()] = str(v).strip()
+                key, value = str(k).strip(), str(v).strip()
+                if not key or not value:
+                    continue
+                for old_key in [name for name in merged if name.lower() == key.lower()]:
+                    del merged[old_key]
+                merged[key] = value
             slot["headers"] = merged
         if requests is not None:
             if replace_requests:
@@ -582,7 +589,7 @@ class DualAccountVault:
         slot["canaries"] = extract_private_canaries(
             slot.get("headers") or {},
             slot.get("requests") or [],
-            explicit_canaries=list(slot.get("canaries") or []) + list(explicit_canaries or []),
+            explicit_canaries=list(explicit_canaries or []),
         )
         self.save(data)
         return self.redacted_summary(data)

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import shutil
 import subprocess
 import time
@@ -55,6 +56,24 @@ _ROLES = ("account_a", "account_b")
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _MAX_AUDIT_ENDPOINTS = 40
 _MAX_RESP_BYTES = 131_072
+# Replay needs the non-secret headers that tell a web client the request is
+# genuine (for example Linear rejects sync replay with 403 when its
+# x-linear-client headers and origin are missing). Credentials stay solely in
+# the vault's auth headers and are never copied into this dict.
+_REPLAY_HEADER_NAMES = frozenset(
+    {
+        "accept",
+        "accept-language",
+        "content-type",
+        "origin",
+        "referer",
+        "user-agent",
+        "x-linear-client",
+        "x-linear-client-version",
+        "x-linear-client-type",
+        "x-requested-with",
+    }
+)
 
 
 class DualAccountBolaTool(BaseTool):
@@ -442,7 +461,7 @@ class DualAccountBolaTool(BaseTool):
                             "headers": {
                                 k: v
                                 for k, v in req_hdrs.items()
-                                if k.lower() in {"accept", "content-type", "x-requested-with"}
+                                if k.lower() in _REPLAY_HEADER_NAMES
                             },
                             "body": (req.post_data or "")[:8192],
                             "baseline_status": int(resp.status),
@@ -484,6 +503,7 @@ class DualAccountBolaTool(BaseTool):
             label=f"{role} (browser)",
             headers=auth_headers,
             requests=captured,
+            replace_requests=True,
             explicit_canaries=list(args.get("canaries") or []),
         )
         return {
@@ -574,7 +594,7 @@ class DualAccountBolaTool(BaseTool):
                         "headers": {
                             k: v
                             for k, v in req_hdrs.items()
-                            if k.lower() in {"accept", "content-type", "x-requested-with"}
+                            if k.lower() in _REPLAY_HEADER_NAMES
                         },
                         "body": (req.post_data or "")[:8192],
                         "baseline_status": int(resp.status),
@@ -667,6 +687,7 @@ class DualAccountBolaTool(BaseTool):
                         label=label,
                         headers=state["auth"],
                         requests=state["captured"],
+                        replace_requests=True,
                     )
                 if private_browser is not None:
                     with contextlib.suppress(Exception):
@@ -704,7 +725,21 @@ class DualAccountBolaTool(BaseTool):
             }
 
         sig_a, sig_b = normalized(slot_a), normalized(slot_b)
-        return bool(sig_a) and sig_a == sig_b
+        if bool(sig_a) and sig_a == sig_b:
+            return True
+        # Different session tokens can still belong to the same human account.
+        # Shared email-shaped identity markers in either session are a strong
+        # duplicate signal; never treat "token differs" alone as two accounts.
+        email_re = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+        emails_a = {
+            m.group(0).lower()
+            for m in email_re.finditer(" ".join(map(str, slot_a.get("canaries") or [])))
+        }
+        emails_b = {
+            m.group(0).lower()
+            for m in email_re.finditer(" ".join(map(str, slot_b.get("canaries") or [])))
+        }
+        return bool(emails_a & emails_b)
 
     async def _action_import_burp(self, args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         role = str(args.get("role") or "account_a")
@@ -1080,6 +1115,8 @@ class DualAccountBolaTool(BaseTool):
                 role,
                 label=role,
                 headers={str(k): str(v) for k, v in hdrs.items()},
+                requests=[],
+                replace_requests=True,
                 explicit_canaries=list(args.get("canaries") or []),
             )
             return {"status": "ok", "role": role, "vault": summary}
