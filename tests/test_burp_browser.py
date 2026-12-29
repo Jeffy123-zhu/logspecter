@@ -9,6 +9,7 @@ from logspecter.platform.chat_agent import ChatAgent
 from logspecter.platform.db import PlatformDB
 from logspecter.platform.tools import ToolRunner
 from logspecter.platform.tools_ext import burp_browser
+from logspecter.platform.tools_ext.dual_account_bola import DualAccountBolaTool
 
 
 def test_burp_browser_env_overrides_and_launch_kwargs(
@@ -83,3 +84,13 @@ def test_dual_account_burp_policy_in_full_and_compact_prompts(tmp_path: Path) ->
     finally:
         runner.shutdown()
         db.close()
+
+
+def test_dual_account_capture_exposes_visible_interactive_login_window() -> None:
+    """A login capture must opt into a visible Burp browser; status=ok alone is not auth."""
+    interactive = DualAccountBolaTool.parameters["properties"]["interactive"]
+    assert interactive["type"] == "boolean"
+    assert "visible" in interactive["description"].lower()
+    assert "interactive=true" in chat_agent._DUAL_ACCOUNT_BURP_PROMPT
+    assert "headless" in chat_agent._DUAL_ACCOUNT_BURP_PROMPT
+    assert "auth_header_names" in chat_agent._DUAL_ACCOUNT_BURP_PROMPT

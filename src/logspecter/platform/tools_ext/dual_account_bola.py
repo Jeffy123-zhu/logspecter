@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -137,6 +138,14 @@ class DualAccountBolaTool(BaseTool):
                     "When CDP is unavailable and Burp proxy is listening, launch BurpSuite's embedded Chromium "
                     "with its pre-wired-browser profile so the existing login is reused. Set false to use "
                     "the per-role isolated persistent profile instead."
+                ),
+            },
+            "interactive": {
+                "type": "boolean",
+                "default": False,
+                "description": (
+                    "Launch the Burp embedded browser as a visible window so the operator can sign in "
+                    "during capture_browser. The window stays open for capture_seconds."
                 ),
             },
             "capture_seconds": {
@@ -286,6 +295,7 @@ class DualAccountBolaTool(BaseTool):
         burp_live = burp_live and not attached
         profile_dir = ctx.workspace_root / ".dual_account_browser" / role
         use_burp_browser = bool(args.get("use_burp_browser", True))
+        interactive = bool(args.get("interactive", False))
         browser_backend = "cdp-attached" if attached else "playwright_profile"
         ensure_playwright_temp()
 
@@ -311,13 +321,40 @@ class DualAccountBolaTool(BaseTool):
                 burp_kwargs = None
                 if use_burp_browser and burp_live:
                     burp_kwargs = burp_persistent_context_kwargs(
-                        # BurpSuite keeps an exclusive singleton lock on its interactive
-                        # pre-wired profile; its bundled Chromium still reads the existing
-                        # cookies in headless mode and sends the traffic through Burp.
-                        headless=True,
+                        # Headless is for unattended captures. Explicit interactive mode
+                        # opens the real profile in a visible window so the operator can
+                        # complete a login before the cookie/header harvest at the deadline.
+                        headless=not interactive,
                         proxy_url=proxy_url,
                         viewport={"width": 1366, "height": 860},
                     )
+                    if burp_kwargs is not None:
+                        # BurpSuite holds its original pre-wired-browser profile with
+                        # exclusive permissions. A headful Chromium cannot take that
+                        # profile's ProcessSingleton lock. Keep a writable, persistent
+                        # clone. Interactive login updates the clone; later headless
+                        # captures reuse the same clone so the login is not lost.
+                        interactive_profile = ctx.workspace_root / ".burp_interactive_profile"
+                        if not interactive_profile.exists():
+                            source_profile = Path(str(burp_kwargs["user_data_dir"]))
+                            staging_profile = ctx.workspace_root / ".burp_interactive_profile.tmp"
+                            try:
+                                interactive_profile.parent.mkdir(parents=True, exist_ok=True)
+                                if staging_profile.exists():
+                                    shutil.rmtree(staging_profile)
+                                shutil.copytree(source_profile, staging_profile)
+                                staging_profile.replace(interactive_profile)
+                            except Exception as exc:
+                                with contextlib.suppress(Exception):
+                                    shutil.rmtree(staging_profile)
+                                return {
+                                    "status": "error",
+                                    "error": (
+                                        "Failed to prepare a writable copy of BurpSuite's pre-wired-browser "
+                                        f"profile for interactive login: {type(exc).__name__}: {exc}"
+                                    )[:360],
+                                }
+                        burp_kwargs["user_data_dir"] = str(interactive_profile)
                 if burp_kwargs is not None:
                     try:
                         context = await p.chromium.launch_persistent_context(**burp_kwargs)
@@ -330,7 +367,7 @@ class DualAccountBolaTool(BaseTool):
                             )[:360],
                         }
                     profile_dir = Path(burp_kwargs["user_data_dir"])
-                    browser_backend = "burp_embedded"
+                    browser_backend = "burp_embedded_interactive" if interactive else "burp_embedded"
                 else:
                     profile_dir.mkdir(parents=True, exist_ok=True)
                     launch_kwargs: dict[str, Any] = {

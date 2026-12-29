@@ -582,9 +582,11 @@ _DUAL_ACCOUNT_BURP_PROMPT = """### Dual-account BOLA / IDOR capture backend
 - For horizontal / vertical authorization testing with `dual_account_bola(action="capture_browser", ...)`, reuse the operator's authenticated browser. Never present a fresh anonymous browser as the logged-in session.
 - Backend order for `dual_account_bola`: attach to an existing debuggable Chrome via CDP when available; otherwise use BurpSuite's embedded Chromium with the existing `pre-wired-browser` profile while the Burp proxy is listening on `127.0.0.1:8080`; use the isolated per-role profile only when Burp's embedded browser is unavailable or `use_burp_browser=false` is explicitly requested.
 - Keep `use_burp_browser=true` and `use_burp_proxy=true` by default for this authorization capture. Do not set `prefer_cdp=false` or `use_burp_browser=false` unless the operator asks for an isolated profile or fallback.
+- When the operator needs to sign in (or asks you to open a login window), call `capture_browser` with `use_burp_browser=true`, `prefer_cdp=false`, `interactive=true` and enough `capture_seconds` (150-300). Only `interactive=true` opens a visible Burp browser window; never tell the operator to log in while using the default headless mode.
 - If Burp's embedded browser is already open and the profile is locked, tell the operator to close that Burp browser window and retry. Never silently switch to a blank temporary browser.
 - `dual_account_bola` reuses Burp's shared pre-wired profile for both roles. Only the currently signed-in identity is available; ask the operator to switch accounts between role captures. Do not claim A/B cookie isolation from a shared Burp profile.
-- Report the backend from the tool result: `browser_backend=burp_embedded` means BurpSuite's embedded browser with existing login; `cdp-attached` means an existing debuggable Chrome; `playwright_profile` means the isolated per-role fallback.
+- `status=ok` only means capture finished. Before calling the audit, inspect `vault.account_a` / `vault.account_b`: both must have `configured=true` and non-empty `auth_header_names`. If either is false, report that its login was not captured and ask the operator to sign in during an `interactive=true` capture.
+- Report the backend from the tool result: `burp_embedded_interactive` means a visible BurpSuite browser window; `burp_embedded` means headless BurpSuite browser; `cdp-attached` means an existing debuggable Chrome; `playwright_profile` means the isolated per-role fallback.
 """
 
 
