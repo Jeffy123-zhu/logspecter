@@ -577,6 +577,15 @@ _PROGRESS_PLAN_PROMPT = """### Visible task progress (`update_plan`)
 - Close the loop before your final summary: never finish a turn with work left marked `in_progress` merely because you forgot to update it. Your last snapshot before the final prose must mark every finished step `done`, or `failed`/`skipped` truthfully. If no real tool call remains, an `update_plan`-only cleanup call immediately before the final summary is allowed.
 - The UI renders this plan as a dedicated panel; keep your prose focused on results and do not repeat the entire checklist in text."""
 
+_DUAL_ACCOUNT_BURP_PROMPT = """### Dual-account BOLA / IDOR capture backend
+- For horizontal / vertical authorization testing with `dual_account_bola(action="capture_browser", ...)`, reuse the operator's authenticated browser. Never present a fresh anonymous browser as the logged-in session.
+- Backend order for `dual_account_bola`: attach to an existing debuggable Chrome via CDP when available; otherwise use BurpSuite's embedded Chromium with the existing `pre-wired-browser` profile while the Burp proxy is listening on `127.0.0.1:8080`; use the isolated per-role profile only when Burp's embedded browser is unavailable or `use_burp_browser=false` is explicitly requested.
+- Keep `use_burp_browser=true` and `use_burp_proxy=true` by default for this authorization capture. Do not set `prefer_cdp=false` or `use_burp_browser=false` unless the operator asks for an isolated profile or fallback.
+- If Burp's embedded browser is already open and the profile is locked, tell the operator to close that Burp browser window and retry. Never silently switch to a blank temporary browser.
+- `dual_account_bola` reuses Burp's shared pre-wired profile for both roles. Only the currently signed-in identity is available; ask the operator to switch accounts between role captures. Do not claim A/B cookie isolation from a shared Burp profile.
+- Report the backend from the tool result: `browser_backend=burp_embedded` means BurpSuite's embedded browser with existing login; `cdp-attached` means an existing debuggable Chrome; `playwright_profile` means the isolated per-role fallback.
+"""
+
 
 class ChatAgent:
     """处理用户对话轮次：OpenAI Function Calling 多步循环（流式 & 非流式）+ 自动任务联动 + 本地路由。"""
@@ -2322,6 +2331,8 @@ class ChatAgent:
             if t.source == "plugin" and t.name not in _BUILTIN_PLUGIN_NAMES
         ]
         base_prompt = _CHAT_SYSTEM_PROMPT
+        if self.tool_runner.registry.get("dual_account_bola") is not None:
+            base_prompt = f"{base_prompt}\n\n{_DUAL_ACCOUNT_BURP_PROMPT}"
         if self.tool_runner.registry.get(PLAN_TOOL_NAME) is not None:
             base_prompt = f"{base_prompt}\n\n{_PROGRESS_PLAN_PROMPT}"
         if not extra_plugins:
@@ -2529,6 +2540,8 @@ class ChatAgent:
         """Compact stage-aware system prompt for the live LLM call."""
         names = {str((t.get("function") or {}).get("name") or "") for t in available_tools}
         parts = [_COMPACT_SYSTEM_PROMPT_BASE]
+        if "dual_account_bola" in names:
+            parts.append(_DUAL_ACCOUNT_BURP_PROMPT)
         if is_engineer:
             parts.append(_COMPACT_STAGE_PROMPTS["engineer"])
         else:

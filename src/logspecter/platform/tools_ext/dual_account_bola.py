@@ -12,6 +12,7 @@ Surpasses basic status-code / length AuthMatrix checks by combining:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import subprocess
 import time
 from pathlib import Path
@@ -33,6 +34,11 @@ from logspecter.platform.tools_ext._probe_common import (
     record_weak_signal,
     root_domain,
 )
+from logspecter.platform.tools_ext.browser_capture import (
+    ensure_playwright_temp,
+    find_local_cdp_url,
+)
+from logspecter.platform.tools_ext.burp_browser import burp_persistent_context_kwargs
 from logspecter.platform.tools_ext.http_replay import load_httpx
 
 _ACTIONS = ("status", "launch_burp", "capture_browser", "import_burp", "set_session", "audit")
@@ -47,20 +53,22 @@ class DualAccountBolaTool(BaseTool):
     category = "dast"
     description = (
         "Top-tier dual-account BOLA / IDOR authorization auditor with Burp Suite proxy bridge, "
-        "Playwright live dual-session capture, Burp XML/HAR import, isolated credential vault, "
+        "BurpSuite embedded-browser capture with existing logins, Burp XML/HAR import, isolated credential vault, "
         "exclusive owner-canary leak verification, and volatile-stripped JSON semantic diffing. "
         "Actions: status, launch_burp, capture_browser, import_burp, set_session, audit. "
         "Strictly read-only by default (GET/HEAD/OPTIONS); never leaks credentials to LLM."
     )
     description_zh = (
-        "双账号越权（BOLA/IDOR）顶级审计引擎：集成 BurpSuite 代理联动、Playwright 双账号实机抓包、"
+        "双账号越权（BOLA/IDOR）顶级审计引擎：集成 BurpSuite 代理联动、默认复用 BurpSuite 内置 Chromium 的已登录配置抓包、"
         "Burp XML/HAR 原生导入、本地隔离凭证保险箱、专属 Canary 隐私泄露核验与去噪 JSON 语义差分，"
         "精准区分“真越权”与“返回各自正常数据”，默认只读安全重放且绝不泄露 Cookie/Token。"
     )
     binary = None
     python_module = "httpx"
     install_hint = "pip install httpx playwright"
-    timeout_seconds = 180
+    # capture_browser's interactive window can run up to 300s (see capture_seconds);
+    # the tool timeout must exceed it so cookie harvest + vault write still complete.
+    timeout_seconds = 360
     parameters: ClassVar[dict[str, Any]] = {
         "type": "object",
         "properties": {
@@ -111,6 +119,25 @@ class DualAccountBolaTool(BaseTool):
                 "type": "string",
                 "default": "http://127.0.0.1:8080",
                 "description": "Burp proxy URL",
+            },
+            "cdp_url": {
+                "type": "string",
+                "default": "",
+                "description": "Attach to an already-running Chrome via CDP (e.g. http://127.0.0.1:9222) and reuse its logged-in session instead of launching a fresh browser",
+            },
+            "prefer_cdp": {
+                "type": "boolean",
+                "default": True,
+                "description": "When cdp_url is empty, auto-probe local ports 9222-9224 for a logged-in Chrome to reuse; falls back to a per-role persistent profile when none is found",
+            },
+            "use_burp_browser": {
+                "type": "boolean",
+                "default": True,
+                "description": (
+                    "When CDP is unavailable and Burp proxy is listening, launch BurpSuite's embedded Chromium "
+                    "with its pre-wired-browser profile so the existing login is reused. Set false to use "
+                    "the per-role isolated persistent profile instead."
+                ),
             },
             "capture_seconds": {
                 "type": "integer",
@@ -245,13 +272,78 @@ class DualAccountBolaTool(BaseTool):
         captured: list[dict[str, Any]] = []
         auth_headers: dict[str, str] = {}
 
+        # Reuse an already-logged-in session instead of forcing a fresh login every run:
+        # 1) attach to the operator's running Chrome over CDP (same pattern as browser_interact), or
+        # 2) launch a per-role PERSISTENT profile so a login done once survives later captures
+        #    and Account A / Account B never share cookies.
+        cdp_url = str(args.get("cdp_url") or "").strip()
+        prefer_cdp = bool(args.get("prefer_cdp", True))
+        if not cdp_url and prefer_cdp:
+            cdp_url = find_local_cdp_url()
+        attached = bool(cdp_url)
+        # Burp launch injection only applies to a browser we launch ourselves; an attached
+        # operator browser keeps whatever proxy it was started with.
+        burp_live = burp_live and not attached
+        profile_dir = ctx.workspace_root / ".dual_account_browser" / role
+        use_burp_browser = bool(args.get("use_burp_browser", True))
+        browser_backend = "cdp-attached" if attached else "playwright_profile"
+        ensure_playwright_temp()
+
         async with async_playwright() as p:
-            launch_kwargs: dict[str, Any] = {"headless": False}
-            if burp_live:
-                launch_kwargs["proxy"] = {"server": proxy_url}
-            browser = await p.chromium.launch(**launch_kwargs)
-            context = await browser.new_context(ignore_https_errors=True)
-            page = await context.new_page()
+            persistent_context: Any = None
+            if attached:
+                try:
+                    browser = await p.chromium.connect_over_cdp(cdp_url)
+                except Exception as exc:
+                    return {
+                        "status": "error",
+                        "error": f"Failed to attach via CDP {cdp_url}: {type(exc).__name__}: {exc}"[
+                            :240
+                        ],
+                    }
+                context = (
+                    browser.contexts[0]
+                    if browser.contexts
+                    else await browser.new_context(ignore_https_errors=True)
+                )
+                page = await context.new_page()
+            else:
+                burp_kwargs = None
+                if use_burp_browser and burp_live:
+                    burp_kwargs = burp_persistent_context_kwargs(
+                        # BurpSuite keeps an exclusive singleton lock on its interactive
+                        # pre-wired profile; its bundled Chromium still reads the existing
+                        # cookies in headless mode and sends the traffic through Burp.
+                        headless=True,
+                        proxy_url=proxy_url,
+                        viewport={"width": 1366, "height": 860},
+                    )
+                if burp_kwargs is not None:
+                    try:
+                        context = await p.chromium.launch_persistent_context(**burp_kwargs)
+                    except Exception as exc:
+                        return {
+                            "status": "error",
+                            "error": (
+                                "Failed to launch BurpSuite embedded browser (close any already-open "
+                                f"Burp browser window and retry): {type(exc).__name__}: {exc}"
+                            )[:360],
+                        }
+                    profile_dir = Path(burp_kwargs["user_data_dir"])
+                    browser_backend = "burp_embedded"
+                else:
+                    profile_dir.mkdir(parents=True, exist_ok=True)
+                    launch_kwargs: dict[str, Any] = {
+                        "headless": False,
+                        "ignore_https_errors": True,
+                    }
+                    if burp_live:
+                        launch_kwargs["proxy"] = {"server": proxy_url}
+                    context = await p.chromium.launch_persistent_context(
+                        str(profile_dir), **launch_kwargs
+                    )
+                persistent_context = context
+                page = context.pages[0] if context.pages else await context.new_page()
 
             async def _on_response(resp: Any) -> None:
                 try:
@@ -326,7 +418,14 @@ class DualAccountBolaTool(BaseTool):
                     auth_headers["Cookie"] = "; ".join(cookie_pairs)
             except Exception:
                 pass
-            await browser.close()
+            # Tear down only what we own. NEVER close the operator's attached browser;
+            # a persistent profile we launched is closed so its cookies flush to disk.
+            if persistent_context is not None:
+                with contextlib.suppress(Exception):
+                    await persistent_context.close()
+            elif attached:
+                with contextlib.suppress(Exception):
+                    await page.close()
 
         summary = self._vault(ctx).upsert_role(
             role,
@@ -338,7 +437,16 @@ class DualAccountBolaTool(BaseTool):
         return {
             "status": "ok",
             "role": role,
+            "attached_to_cdp": attached,
+            "browser_backend": browser_backend,
+            "persistent_profile": None if attached else str(profile_dir),
             "routed_through_burp_proxy": burp_live,
+            "burp_profile_shared_note": (
+                "Both roles reuse BurpSuite's pre-wired-browser profile; switch the signed-in account "
+                "between role captures."
+                if browser_backend == "burp_embedded"
+                else ""
+            ),
             "captured_count": len(captured),
             "vault": summary,
         }
