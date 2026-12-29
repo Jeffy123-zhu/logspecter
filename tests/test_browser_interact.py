@@ -99,6 +99,7 @@ def test_browser_interact_real_click_fill_xhr_capture_and_scope_guard(tmp_path: 
                 "url": f"http://127.0.0.1:{port}/",
                 "headless": True,
                 "use_burp_proxy": False,
+                "prefer_cdp": False,
                 "steps": [
                     {"action": "fill", "selector": "#searchBox", "value": "urgent"},
                     {"action": "click", "text": "Load Orders"},
@@ -119,7 +120,12 @@ def test_browser_interact_real_click_fill_xhr_capture_and_scope_guard(tmp_path: 
 
         # Verify CAPTCHA detection stops cleanly
         cap = tool.run(
-            {"url": f"http://127.0.0.1:{port}/captcha", "headless": True, "use_burp_proxy": False},
+            {
+                "url": f"http://127.0.0.1:{port}/captcha",
+                "headless": True,
+                "use_burp_proxy": False,
+                "prefer_cdp": False,
+            },
             ctx,
         )
         assert cap["status"] == "captcha_human_required"

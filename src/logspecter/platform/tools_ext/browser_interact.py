@@ -1,11 +1,13 @@
 """Controlled Interactive Browser Automation Plugin (`browser_interact`).
 
-Gives LogSpecter's AI human-like interactive browsing inside an isolated Playwright Chromium
-sandbox: click buttons/links, fill inputs, press keys, scroll, inspect visible interactive
-DOM elements, and capture all newly triggered SPA XHR/Fetch APIs.
+Gives LogSpecter's AI human-like interactive browsing: click buttons/links, fill inputs,
+press keys, scroll, inspect visible interactive DOM elements, and capture all newly triggered
+SPA XHR/Fetch APIs. It launches an isolated Playwright Chromium by default, or attaches to a
+running Chrome DevTools (CDP) browser on 127.0.0.1:9222-9224 so a dedicated logged-in
+automation profile can be reused without restarting the browser for every action.
 
 Safety & engineering guardrails:
-- Isolated Chromium context only (never touches operator's personal Chrome profile).
+- Isolated context by default; CDP attach is explicit and never closes the operator's browser.
 - Strict same-root-domain scope enforcement on every navigation step.
 - Hard cap of 12 steps and 90s wall-clock timeout per invocation.
 - Automatic CAPTCHA / anti-bot detection that stops cleanly for human handoff.
@@ -27,7 +29,7 @@ from logspecter.platform.dual_account_vault import (
 )
 from logspecter.platform.tools import BaseTool, ToolContext
 from logspecter.platform.tools_ext._probe_common import clamp_int, root_domain
-from logspecter.platform.tools_ext.browser_capture import ensure_playwright_temp
+from logspecter.platform.tools_ext.browser_capture import ensure_playwright_temp, find_local_cdp_url
 
 _ALLOWED_ACTIONS = frozenset({"goto", "click", "fill", "press", "scroll", "wait", "extract"})
 _MAX_STEPS = 12
@@ -90,10 +92,13 @@ class BrowserInteractTool(BaseTool):
         "sequence (max 12 steps) of human-like browser actions (`goto`, `click`, `fill`, `press`, "
         "`scroll`, `wait`, `extract`) to explore SPA menus, submit forms, and trigger hidden "
         "XHR/Fetch APIs. Automatically enforces same-root-domain scope, stops cleanly on CAPTCHA, "
-        "optionally chains through Burp 127.0.0.1:8080 proxy, and persists discovered endpoints."
+        "optionally attaches to a running Chrome DevTools (CDP) automation profile on "
+        "127.0.0.1:9222-9224 to reuse a logged-in session, optionally chains fresh isolated "
+        "launches through Burp 127.0.0.1:8080, and persists discovered endpoints."
     )
     description_zh = (
-        "受控交互式浏览器操控：在隔离 Chromium 中像真人一样执行有界操作序列（点击按钮/链接、填写表单、"
+        "受控交互式浏览器操控：可接管开着远程调试端口的 Chrome（CDP，复用已登录自动化配置），"
+        "也可在隔离 Chromium 中像真人一样执行有界操作序列（点击按钮/链接、填写表单、"
         "按键、滚动、等待、提取可点元素清单），自动触发隐藏的 SPA 接口并同步过 Burp 8080 代理入库；"
         "严格锁死目标白名单域，遇到验证码自动暂停。"
     )
@@ -138,6 +143,22 @@ class BrowserInteractTool(BaseTool):
                 "default": "",
                 "description": "Optional DualAccountVault role whose auth headers should be injected into requests",
             },
+            "cdp_url": {
+                "type": "string",
+                "default": "",
+                "description": (
+                    "Attach to a running Chrome over CDP (e.g. http://127.0.0.1:9222) to reuse "
+                    "its logged-in automation profile. Opens a new tab; leaves the browser running."
+                ),
+            },
+            "prefer_cdp": {
+                "type": "boolean",
+                "default": True,
+                "description": (
+                    "When cdp_url is empty, auto-probe local ports 9222-9224 for a Chrome "
+                    "DevTools endpoint and attach before falling back to an isolated launch."
+                ),
+            },
         },
         "required": ["url"],
     }
@@ -169,11 +190,16 @@ class BrowserInteractTool(BaseTool):
         allowed_root = root_domain(allowed_host)
         raw_steps = list(args.get("steps") or [])[:_MAX_STEPS]
         headless = bool(args.get("headless", True))
+        cdp_url = str(args.get("cdp_url") or "").strip()
+        prefer_cdp = bool(args.get("prefer_cdp", True))
+        if not cdp_url and prefer_cdp:
+            cdp_url = find_local_cdp_url()
+        attached = bool(cdp_url)
 
         proxy_url = str(args.get("proxy_url") or "http://127.0.0.1:8080")
         use_proxy = bool(args.get("use_burp_proxy", True))
         p_proxy = urlparse(proxy_url)
-        burp_live = use_proxy and is_burp_proxy_listening(
+        burp_live = (not attached) and use_proxy and is_burp_proxy_listening(
             p_proxy.hostname or "127.0.0.1", p_proxy.port or 8080
         )
 
@@ -195,18 +221,35 @@ class BrowserInteractTool(BaseTool):
         dom_snapshot: dict[str, Any] = {}
 
         async with async_playwright() as p:
-            launch_kwargs: dict[str, Any] = {"headless": headless}
-            if burp_live:
-                launch_kwargs["proxy"] = {"server": proxy_url}
-            browser = await p.chromium.launch(**launch_kwargs)
+            if attached:
+                try:
+                    browser = await p.chromium.connect_over_cdp(cdp_url)
+                except Exception as exc:
+                    return {
+                        "status": "error",
+                        "error": f"Failed to attach via CDP {cdp_url}: {type(exc).__name__}: {exc}"[:240],
+                    }
+            else:
+                launch_kwargs: dict[str, Any] = {"headless": headless}
+                if burp_live:
+                    launch_kwargs["proxy"] = {"server": proxy_url}
+                browser = await p.chromium.launch(**launch_kwargs)
             ctx_kwargs: dict[str, Any] = {
                 "ignore_https_errors": True,
                 "viewport": {"width": 1366, "height": 860},
             }
             if extra_headers:
                 ctx_kwargs["extra_http_headers"] = extra_headers
-            context = await browser.new_context(**ctx_kwargs)
+            if attached and browser.contexts:
+                # The existing default context carries the automation profile's cookies;
+                # never close it in attached mode.
+                context = browser.contexts[0]
+            else:
+                context = await browser.new_context(**ctx_kwargs)
             page = await context.new_page()
+            if attached and extra_headers:
+                # Scope vault auth headers to this new tab only.
+                await page.set_extra_http_headers(extra_headers)
 
             def _on_response(resp: Any) -> None:
                 try:
@@ -241,7 +284,11 @@ class BrowserInteractTool(BaseTool):
                 await page.goto(start_url, wait_until="domcontentloaded", timeout=20_000)
                 await page.wait_for_timeout(450)
             except Exception as exc:
-                await browser.close()
+                if attached:
+                    with contextlib.suppress(Exception):
+                        await page.close()
+                else:
+                    await browser.close()
                 return {
                     "status": "error",
                     "error": f"Failed to open start url: {type(exc).__name__}: {exc}",
@@ -337,7 +384,11 @@ class BrowserInteractTool(BaseTool):
 
             with contextlib.suppress(Exception):
                 dom_snapshot = await page.evaluate(_EXTRACT_DOM_JS)
-            await browser.close()
+            if attached:
+                with contextlib.suppress(Exception):
+                    await page.close()
+            else:
+                await browser.close()
 
         # Persist newly triggered XHR/Fetch APIs into asset_inventory
         persisted = 0
@@ -367,6 +418,8 @@ class BrowserInteractTool(BaseTool):
 
         return {
             "status": "captcha_human_required" if captcha_detected else "ok",
+            "attached_via_cdp": attached,
+            "cdp_url": self.redact_text(cdp_url) if attached else "",
             "routed_through_burp_proxy": burp_live,
             "steps_executed": len(step_results),
             "step_results": step_results,
