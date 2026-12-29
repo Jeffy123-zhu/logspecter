@@ -75,6 +75,13 @@ def test_default_rounds_stage_routing_and_full_coverage(tmp_path) -> None:
         general, _ = agent._select_tools_for_turn(conv, "你好")
         assert {t["function"]["name"] for t in general} == set(_TOOL_STAGE_GROUPS["core"])
 
+        desktop_tools, _ = agent._select_tools_for_turn(
+            conv, "请帮我操控电脑桌面：移动鼠标，打开记事本，用键盘输入文字"
+        )
+        desktop_names = {t["function"]["name"] for t in desktop_tools}
+        assert "desktop_control" in desktop_names
+        assert "desktop_control" not in {t["function"]["name"] for t in general}
+
         # Explicitly naming a tool pulls in its group ("用 list_assets 看看").
         named, _ = agent._select_tools_for_turn(conv, "用 list_assets 看一下")
         assert "list_assets" in {t["function"]["name"] for t in named}

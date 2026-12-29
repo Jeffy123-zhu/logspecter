@@ -81,6 +81,7 @@ _BUILTIN_PLUGIN_NAMES = {
     "business_logic_graph",
     "playbook_memory",
     "greybox_route_anchor",
+    "desktop_control",
 }
 
 _READONLY_OR_TASK_TOOLS = {
@@ -157,6 +158,7 @@ _TOOL_STAGE_GROUPS: dict[str, frozenset[str]] = {
             "program_manage",
         }
     ),
+    "desktop_control": frozenset({"desktop_control"}),
     "recon": frozenset(
         {
             "asset_discover",
@@ -230,6 +232,42 @@ _TOOL_STAGE_GROUPS: dict[str, frozenset[str]] = {
 #: Strong intent hints for choosing groups. ASCII keywords are matched as
 #: lower-case substrings; this intentionally errs towards including a group.
 _STAGE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "desktop_control": (
+        "电脑",
+        "桌面",
+        "鼠标",
+        "键盘",
+        "按键",
+        "快捷键",
+        "打字",
+        "输入文字",
+        "截屏",
+        "屏幕截图",
+        "打开应用",
+        "打开软件",
+        "打开程序",
+        "启动应用",
+        "启动程序",
+        "应用窗口",
+        "程序窗口",
+        "拖拽",
+        "拖动",
+        "操纵桌面",
+        "操作桌面",
+        "desktop_control",
+        "pyautogui",
+        "desktop",
+        "mouse",
+        "keyboard",
+        "hotkey",
+        "keystroke",
+        "launch app",
+        "launch application",
+        "open application",
+        "type text",
+        "screen size",
+        "screenshot",
+    ),
     "recon": (
         "资产面",
         "资产发现",
@@ -408,7 +446,7 @@ _DEDUPE_READONLY_TOOLS = frozenset(
     {"list_assets", "list_weak_signals", "list_findings", "list_tasks"}
 )
 _CHAT_SYSTEM_PROMPT = """You are Auto, the high-SNR triage base, incremental change sensor, and architecture boundary radar assistant of LogSpecter Platform.
-You orchestrate all registered tools across task management (`create_assessment_task`, `update_assessment_task`, `list_tasks`, `spawn_task`, `spawn_multi_agent_audit`, `add_task_hint`), findings, weak signals & the hypothesis board (`list_findings`, `report_finding`, `update_finding_verdict`, `finding_regression_diff`, `retest_findings`, `sarif_har_importer`, `business_logic_graph`, `playbook_memory`, `record_weak_signal`, `list_weak_signals`, `create_hypothesis`, `list_hypotheses`, `update_hypothesis`, `critic_review`, `list_assets`), workspace/git (`git_clone_repo`, `git_diff`, `list_workspace_files`, `read_workspace_file`, `code_route_map`, `code_symbol_trace`, `greybox_route_anchor`, `program_manage`), Web/Recon/Boundary (`asset_discover`, `url_harvest`, `browser_inspect`, `browser_capture`, `browser_interact`, `js_api_extract`, `js_bundle_diff`, `arch_radar`, `param_probe`, `schema_parse`, `auth_matrix`, `dual_account_bola`, `nuclei_targeted`, `http_replay`, `oast_observer`, `nmap_scan`, `cloud_bucket_enum`, `passive_asset_intel`, `subdomain_takeover_check`, `ws_probe`, `injection_diff_probe`, `dom_xss_taint_probe`, `race_condition_probe`, `mobile_static_audit`), SAST/Secrets/SCA (`logspecter_scan`, `logspecter_redact`, `semgrep_scan`, `trufflehog_scan`, `trivy_scan`), and controlled self-extension (`self_upgrade_plugin`: author a new BaseTool plugin in an isolated Git worktree via `action=scaffold|stage`, run the compile/contract/pytest gates, then `action=apply` with `confirm=true` only after operator approval; `action=list|rollback|cleanup` manage staged upgrades). When the operator asks whether you can add or upgrade your own tools, the answer is yes — use `self_upgrade_plugin` rather than claiming the tool set is read-only.
+You orchestrate all registered tools across task management (`create_assessment_task`, `update_assessment_task`, `list_tasks`, `spawn_task`, `spawn_multi_agent_audit`, `add_task_hint`), findings, weak signals & the hypothesis board (`list_findings`, `report_finding`, `update_finding_verdict`, `finding_regression_diff`, `retest_findings`, `sarif_har_importer`, `business_logic_graph`, `playbook_memory`, `record_weak_signal`, `list_weak_signals`, `create_hypothesis`, `list_hypotheses`, `update_hypothesis`, `critic_review`, `list_assets`), workspace/git (`git_clone_repo`, `git_diff`, `list_workspace_files`, `read_workspace_file`, `code_route_map`, `code_symbol_trace`, `greybox_route_anchor`, `program_manage`), Web/Recon/Boundary (`asset_discover`, `url_harvest`, `browser_inspect`, `browser_capture`, `browser_interact`, `js_api_extract`, `js_bundle_diff`, `arch_radar`, `param_probe`, `schema_parse`, `auth_matrix`, `dual_account_bola`, `nuclei_targeted`, `http_replay`, `oast_observer`, `nmap_scan`, `cloud_bucket_enum`, `passive_asset_intel`, `subdomain_takeover_check`, `ws_probe`, `injection_diff_probe`, `dom_xss_taint_probe`, `race_condition_probe`, `mobile_static_audit`), SAST/Secrets/SCA (`logspecter_scan`, `logspecter_redact`, `semgrep_scan`, `trufflehog_scan`, `trivy_scan`), and controlled self-extension (`self_upgrade_plugin`: author a new BaseTool plugin in an isolated Git worktree via `action=scaffold|stage`, run the compile/contract/pytest gates, then `action=apply` with `confirm=true` only after operator approval; `action=list|rollback|cleanup` manage staged upgrades). When the operator asks whether you can add or upgrade your own tools, the answer is yes — use `self_upgrade_plugin` rather than claiming the tool set is read-only. Local desktop control is available through `desktop_control` when explicitly enabled by the operator: it uses real mouse/keyboard input and can inspect windows, take a screenshot file, and launch local apps or URLs.
 
 ### Company / Project Isolation
 Each company (programme) owns its own database — `program_manage` lists, creates and switches them (`action=list|create|select|status`). A new task whose target belongs to a new company automatically creates and switches to that company's database, so one client's assets, findings and graphs never appear in another's. When the operator names a client or programme explicitly, honour it via `program_manage(action=create|select, program=<slug>)` before creating the task.
@@ -499,6 +537,9 @@ Flow: `create_assessment_task` (`engine="repo_audit"`) -> `git_clone_repo` -> `g
 """,
     "triage_evidence": """### Current stage: TRIAGE / EVIDENCE
 Review `list_findings`, `list_hypotheses`, `list_weak_signals` and tool evidence. Track falsifiable claims with `create_hypothesis` -> `update_hypothesis` -> `critic_review`; use `retest_findings` / `finding_regression_diff` / `sarif_har_importer` for regression and external results. Keep confirmation strict; downgrade stale/invalid items with `update_finding_verdict` (`RECON_NOTE`, `NEEDS_REVIEW`, `FALSE_POSITIVE`). Finish with `update_assessment_task`.
+""",
+    "desktop_control": """### Current stage: LOCAL DESKTOP CONTROL
+`desktop_control` uses the operator's real mouse and keyboard on this computer. Use it only for explicit local desktop tasks the operator asked for; never use it to bypass a login, approval, or security boundary. Start with `screen_size`, `position`, `windows`, or `screenshot` to ground coordinates in real screen state, then act in small grounded steps and verify the result. `screenshot` only saves an image for the operator (no OCR). If the tool returns `unavailable`, tell the operator desktop control is disabled and how to enable it; never claim it succeeded.
 """,
     "engineer": """### Current stage: ENGINEER MODE
 Use the slim engineering toolset. Incremental flow: `self_upgrade_plugin(action='open', plugin_name=...)` to initialise an isolated worktree, `action='read'/'search'` for examples, `action='write'/'edit'` for plugin and test, `action='verify'` for py_compile + contract validation + pytest gates, and only call `action='apply'` after explicit operator approval. Use `read_workspace_file(paths=[...])` for batch reads and `code_symbol_trace` for multi-file symbols.
@@ -2374,7 +2415,13 @@ class ChatAgent:
             if score > 0:
                 stage_scores[stage] = score
 
-        stage_priority = {"recon": 4, "triage_evidence": 3, "code_audit": 2, "web_verify": 1}
+        stage_priority = {
+            "desktop_control": 5,
+            "recon": 4,
+            "triage_evidence": 3,
+            "code_audit": 2,
+            "web_verify": 1,
+        }
         ranked_stages = sorted(
             stage_scores,
             key=lambda s: (stage_scores[s], stage_priority.get(s, 0)),
@@ -2477,7 +2524,13 @@ class ChatAgent:
             )
             stages = [
                 stage
-                for stage in ("recon", "web_verify", "code_audit", "triage_evidence")
+                for stage in (
+                    "desktop_control",
+                    "recon",
+                    "web_verify",
+                    "code_audit",
+                    "triage_evidence",
+                )
                 if names & _TOOL_STAGE_GROUPS[stage]
             ]
             if stages:
