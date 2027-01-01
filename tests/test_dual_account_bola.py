@@ -67,7 +67,9 @@ def test_route_template_and_volatile_semantic_diff() -> None:
 def test_public_page_with_numeric_path_not_misclassified_as_bola() -> None:
     owner = "<html><body>Linear releases 2026: public changelog and product updates</body></html>"
     anon = "<html><body>Linear releases 2026: public changelog and product updates</body></html>"
-    diff = semantic_response_diff(owner, anon, owner_only_canaries=["alice@example.com", "tenant-secret"])
+    diff = semantic_response_diff(
+        owner, anon, owner_only_canaries=["alice@example.com", "tenant-secret"]
+    )
     verdict, reason = DualAccountBolaTool._classify_triplet(
         status_owner=200,
         status_peer=200,
@@ -88,13 +90,25 @@ def test_new_capture_replaces_case_variant_cookie_and_stale_requests(tmp_path: P
     vault.upsert_role(
         "account_b",
         headers={"cookie": f"session:alice; token={old_a}"},
-        requests=[{"method": "GET", "url": "https://api.example.com/a-private", "response_sample": "alice@example.com"}],
+        requests=[
+            {
+                "method": "GET",
+                "url": "https://api.example.com/a-private",
+                "response_sample": "alice@example.com",
+            }
+        ],
         explicit_canaries=["alice-only"],
     )
     vault.upsert_role(
         "account_b",
         headers={"Cookie": f"session:bob; token={new_b}"},
-        requests=[{"method": "GET", "url": "https://api.example.com/b-private", "response_sample": "bob@example.com"}],
+        requests=[
+            {
+                "method": "GET",
+                "url": "https://api.example.com/b-private",
+                "response_sample": "bob@example.com",
+            }
+        ],
         replace_requests=True,
     )
     slot = vault.load()["account_b"]

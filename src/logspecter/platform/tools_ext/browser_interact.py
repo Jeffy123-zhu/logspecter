@@ -205,8 +205,10 @@ class BrowserInteractTool(BaseTool):
         proxy_url = str(args.get("proxy_url") or "http://127.0.0.1:8080")
         use_proxy = bool(args.get("use_burp_proxy", True))
         p_proxy = urlparse(proxy_url)
-        burp_live = (not attached) and use_proxy and is_burp_proxy_listening(
-            p_proxy.hostname or "127.0.0.1", p_proxy.port or 8080
+        burp_live = (
+            (not attached)
+            and use_proxy
+            and is_burp_proxy_listening(p_proxy.hostname or "127.0.0.1", p_proxy.port or 8080)
         )
 
         extra_headers: dict[str, str] = {}
@@ -233,7 +235,9 @@ class BrowserInteractTool(BaseTool):
                 except Exception as exc:
                     return {
                         "status": "error",
-                        "error": f"Failed to attach via CDP {cdp_url}: {type(exc).__name__}: {exc}"[:240],
+                        "error": f"Failed to attach via CDP {cdp_url}: {type(exc).__name__}: {exc}"[
+                            :240
+                        ],
                     }
             else:
                 launch_kwargs: dict[str, Any] = {"headless": headless}
@@ -404,7 +408,9 @@ class BrowserInteractTool(BaseTool):
                                 )
                                 step_results[-1]["ocr_text"] = ocr.get("text", "")
                                 step_results[-1]["ocr_line_count"] = ocr.get("line_count", 0)
-                                step_results[-1]["ocr_truncated"] = bool(ocr.get("truncated", False))
+                                step_results[-1]["ocr_truncated"] = bool(
+                                    ocr.get("truncated", False)
+                                )
                                 if ocr.get("status") != "ok":
                                     step_results[-1]["ocr_error"] = ocr.get("error", "OCR failed")
                             continue
