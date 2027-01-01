@@ -36,9 +36,7 @@ def _ctx(tmp_path: Path) -> Any:
     )
 
 
-def test_image_ocr_tool_registered_and_reads_text(
-    monkeypatch: Any, tmp_path: Path
-) -> None:
+def test_image_ocr_tool_registered_and_reads_text(monkeypatch: Any, tmp_path: Path) -> None:
     tool = DEFAULT_REGISTRY.get("image_ocr")
     assert tool is not None
     assert DEFAULT_REGISTRY.load_errors == {}

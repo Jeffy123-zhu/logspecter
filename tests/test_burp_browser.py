@@ -12,16 +12,8 @@ from logspecter.platform.tools_ext import burp_browser
 from logspecter.platform.tools_ext.dual_account_bola import DualAccountBolaTool
 
 
-def test_burp_browser_env_overrides_and_launch_kwargs(
-    monkeypatch, tmp_path: Path
-) -> None:
-    chrome = (
-        tmp_path
-        / "BurpSuite"
-        / "burpbrowser"
-        / "159.0.8154.59"
-        / "chrome.exe"
-    )
+def test_burp_browser_env_overrides_and_launch_kwargs(monkeypatch, tmp_path: Path) -> None:
+    chrome = tmp_path / "BurpSuite" / "burpbrowser" / "159.0.8154.59" / "chrome.exe"
     chrome.parent.mkdir(parents=True)
     chrome.write_bytes(b"fake-browser-exe")
     profile = tmp_path / "pre-wired-browser"

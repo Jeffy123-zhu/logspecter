@@ -401,7 +401,9 @@ class DualAccountBolaTool(BaseTool):
                             )[:360],
                         }
                     profile_dir = Path(burp_kwargs["user_data_dir"])
-                    browser_backend = "burp_embedded_interactive" if interactive else "burp_embedded"
+                    browser_backend = (
+                        "burp_embedded_interactive" if interactive else "burp_embedded"
+                    )
                 else:
                     profile_dir.mkdir(parents=True, exist_ok=True)
                     launch_kwargs: dict[str, Any] = {
@@ -544,12 +546,13 @@ class DualAccountBolaTool(BaseTool):
         try:
             from playwright.async_api import async_playwright
         except ImportError:
-            return {"status": "error", "error": "playwright is not installed in current environment"}
+            return {
+                "status": "error",
+                "error": "playwright is not installed in current environment",
+            }
         ensure_playwright_temp()
         target_root = root_domain((urlparse(start_url).hostname or "").lower())
-        states: dict[str, dict[str, Any]] = {
-            role: {"captured": [], "auth": {}} for role in _ROLES
-        }
+        states: dict[str, dict[str, Any]] = {role: {"captured": [], "auth": {}} for role in _ROLES}
         summaries: dict[str, dict[str, Any]] = {}
 
         async def record_response(role: str, resp: Any) -> None:
@@ -592,9 +595,7 @@ class DualAccountBolaTool(BaseTool):
                         "route_template": template,
                         "object_ids": obj_ids,
                         "headers": {
-                            k: v
-                            for k, v in req_hdrs.items()
-                            if k.lower() in _REPLAY_HEADER_NAMES
+                            k: v for k, v in req_hdrs.items() if k.lower() in _REPLAY_HEADER_NAMES
                         },
                         "body": (req.post_data or "")[:8192],
                         "baseline_status": int(resp.status),
@@ -637,7 +638,9 @@ class DualAccountBolaTool(BaseTool):
             private_page: Any = None
             try:
                 normal_ctx = await p.chromium.launch_persistent_context(**burp_kwargs)
-                normal_page = normal_ctx.pages[0] if normal_ctx.pages else await normal_ctx.new_page()
+                normal_page = (
+                    normal_ctx.pages[0] if normal_ctx.pages else await normal_ctx.new_page()
+                )
                 private_args: dict[str, Any] = {
                     "executable_path": burp_kwargs["executable_path"],
                     "headless": False,
@@ -651,8 +654,12 @@ class DualAccountBolaTool(BaseTool):
                     viewport={"width": 960, "height": 740},
                 )
                 private_page = await private_ctx.new_page()
-                normal_page.on("response", lambda r: asyncio.create_task(record_response("account_a", r)))
-                private_page.on("response", lambda r: asyncio.create_task(record_response("account_b", r)))
+                normal_page.on(
+                    "response", lambda r: asyncio.create_task(record_response("account_a", r))
+                )
+                private_page.on(
+                    "response", lambda r: asyncio.create_task(record_response("account_b", r))
+                )
                 await asyncio.gather(
                     normal_page.goto(start_url, wait_until="domcontentloaded", timeout=20_000),
                     private_page.goto(start_url, wait_until="domcontentloaded", timeout=20_000),
@@ -696,7 +703,9 @@ class DualAccountBolaTool(BaseTool):
                     with contextlib.suppress(Exception):
                         await normal_ctx.close()
 
-        same_session = self._same_session(summaries.get("account_a") or {}, summaries.get("account_b") or {})
+        same_session = self._same_session(
+            summaries.get("account_a") or {}, summaries.get("account_b") or {}
+        )
         result: dict[str, Any] = {
             "status": "duplicate_sessions" if same_session else "ok",
             "browser_backends": {
@@ -709,7 +718,9 @@ class DualAccountBolaTool(BaseTool):
             "same_session_detected": same_session,
         }
         if same_session:
-            result["error"] = "Both windows hold the same login identity. Audit blocked; sign B out and log in the other account."
+            result["error"] = (
+                "Both windows hold the same login identity. Audit blocked; sign B out and log in the other account."
+            )
             return result
         if bool(args.get("auto_audit", True)):
             result["audit"] = await self._action_audit(args, ctx)

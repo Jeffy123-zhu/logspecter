@@ -19,6 +19,15 @@ _ESCAPES: dict[str, str] = {
     "'": "'",
 }
 _DURATION_UNITS = {"s", "m", "h", "d"}
+_SINGLE_TOKENS = {
+    "<": TokenKind.LT,
+    ">": TokenKind.GT,
+    "|": TokenKind.PIPE,
+    ".": TokenKind.DOT,
+    ",": TokenKind.COMMA,
+    "(": TokenKind.LPAREN,
+    ")": TokenKind.RPAREN,
+}
 
 
 def tokenize(
@@ -102,19 +111,10 @@ def tokenize(
                 continue
 
         # 单字符运算符与标点
-        single_map = {
-            "<": TokenKind.LT,
-            ">": TokenKind.GT,
-            "|": TokenKind.PIPE,
-            ".": TokenKind.DOT,
-            ",": TokenKind.COMMA,
-            "(": TokenKind.LPAREN,
-            ")": TokenKind.RPAREN,
-        }
-        if ch in single_map:
+        if ch in _SINGLE_TOKENS:
             pos += 1
             col += 1
-            emit(single_map[ch], ch, start, pos, s_line, s_col)
+            emit(_SINGLE_TOKENS[ch], ch, start, pos, s_line, s_col)
             continue
 
         # 字符串字面量（'...' 或 "..."）
